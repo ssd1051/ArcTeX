@@ -27,7 +27,9 @@ func runColdStartTests() async throws {
     \documentclass{article}
     \usepackage{amsmath,amssymb,xcolor,natbib,booktabs}
     \begin{document}
-    {\font\Roman="[LinLibertine_R.otf]" at 9bp\Roman Proof}
+    {\fontsize{9bp}{10.8bp}\selectfont
+    \font\FolioRoman="[LinLibertine_R.otf]" at 9bp\FolioRoman
+    \paragraph{Preview} An \emph{edited} fragment with $\beta=\sqrt{2}$ and \textbf{a heading}.}
     \paragraph{Text} \emph{Italic text} $\beta=\sqrt{2}$ and $\sum_i x_i = \frac{1}{2}$
     \begin{itemize}\item A list\end{itemize}
     \end{document}
