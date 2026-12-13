@@ -5,17 +5,17 @@
 <h1 align="center">ArcTeX</h1>
 
 <p align="center">
-  A native LaTeX editor for macOS with fast compilation, live PowerPoint figure updates, and two-way Overleaf sync.
+  A fast, lightweight, full-featured LaTeX editor for macOS with <strong>live PowerPoint figure updates</strong>.
 </p>
 <p align="center">
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="https://github.com/ssd1051/ArcTeX/releases/latest">Download for Apple silicon</a>
 </p>
 
-ArcTeX helps researchers revise figures and text faster. As a submission deadline approaches, even a minor change to a diagram can mean exporting, cropping, and uploading the same figure again.
+Revising a research paper near a submission deadline often means exporting, cropping, and uploading the same figure every time a label or layout changes.
 
-ArcTeX lets authors **insert a PowerPoint slide directly as a LaTeX figure**. When a label, color, or layout changes in PowerPoint, ArcTeX automatically exports the slide to PDF, reapplies the saved crop, and updates the local manuscript preview. Authors can review each revision without manually exporting or uploading another file.
+With ArcTeX, **insert a PowerPoint slide once and keep editing it in PowerPoint**. ArcTeX automatically exports the slide to PDF, reapplies the saved crop, and updates the figure in the LaTeX manuscript. Changes to labels, colors, and layout appear directly in the live preview.
 
-For supported text edits, ArcTeX previews the revised paragraph in place while the full paper compiles in the background. Two-way Overleaf sync lets authors review incoming changes and share updated figures and source files together.
+Project files, LaTeX source, and the PDF preview share one native macOS window. Fast compilation reuses cached images and cross-references. For supported edits, the revised paragraph appears in place while the full paper compiles in the background.
 
 ![ArcTeX workspace with the project outline, LaTeX source, and a live PDF preview of a paper on prism dispersion](docs/images/workspace-en.png)
 
@@ -23,7 +23,7 @@ For supported text edits, ArcTeX previews the revised paragraph in place while t
 
 ## Installation
 
-ArcTeX requires **macOS 14 or later** and **Tectonic** for LaTeX compilation. PowerPoint, AI providers, and Overleaf are optional integrations.
+ArcTeX requires **macOS 14 or later** and **Tectonic** for LaTeX compilation. No account is required for local editing or compilation.
 
 Install Tectonic with Homebrew.
 
@@ -48,7 +48,7 @@ open Build/ArcTeX.app
 
 On first launch, ArcTeX opens an editable copy of *The Geometry of Light*. Tectonic may take several minutes to download packages for the first build. Use **⌘N** to create a project or **⌘O** to open a local folder or `.tex` file. For unfamiliar projects, select **Edit Only** to inspect the source before compilation. TeX can read local files.
 
-## PowerPoint figures
+## Live PowerPoint figure updates
 
 ### Insert or replace a figure
 
@@ -81,7 +81,9 @@ Slide links are stored locally. Unlinking a figure keeps its latest PDF in the p
 - Press **⇧⌘Return** for a full compile before submission. If a build fails, the last successful PDF remains visible. Select **View Log** to inspect the error.
 - Press **⇧⌘E** to export the last successful build. ArcTeX also saves the preview beside the main source file. If an unrelated `main.pdf` already exists, ArcTeX uses a separate name such as `main-ArcTeX.pdf`.
 
-## Two-way Overleaf sync
+## Optional integrations
+
+### Overleaf sync
 
 Open **File → Overleaf Sync…** with **⇧⌘O**. PowerPoint revisions update the local project automatically. Overleaf transfers require review and confirmation.
 
@@ -92,7 +94,7 @@ Open **File → Overleaf Sync…** with **⇧⌘O**. PowerPoint revisions update
 
 Select a file name to compare versions. In Git mode, choose **Upload**, **Download**, or **Skip** for each file, then select **Review Changes…**. Conflicts are skipped by default. ArcTeX backs up local files before replacing them. The main preview PDF is excluded from sync, while figure PDFs can be shared with the source.
 
-## AI-assisted editing
+### AI-assisted editing
 
 Install and sign in to Codex CLI (`codex`), Claude Code (`claude`), or Gemini CLI (`gemini`). ArcTeX detects these tools in common Homebrew and user installation directories.
 

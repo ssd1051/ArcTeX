@@ -5,17 +5,17 @@
 <h1 align="center">ArcTeX</h1>
 
 <p align="center">
-  原生 macOS LaTeX 编辑器，支持极速编译、PowerPoint 插图实时更新和 Overleaf 双向同步。
+  轻量、快速、功能完备的 macOS LaTeX 编辑器，支持 <strong>PowerPoint 插图实时更新</strong>。
 </p>
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong> · <a href="https://github.com/ssd1051/ArcTeX/releases/latest">下载 Apple 芯片版</a>
 </p>
 
-ArcTeX 专为科研论文写作设计，帮助研究者更快地修改插图和正文。临近截稿时，哪怕只改动图中的一个标注，也常常要重新导出 PDF、裁切、上传，再检查论文版面。
+临近截稿时，论文插图往往需要反复调整。哪怕只改动图中的一个标注，也常常要重新导出 PDF、裁切、上传，再检查论文版面。
 
-ArcTeX 支持**将 PowerPoint 幻灯片直接用作 LaTeX 插图**。在 PowerPoint 中调整标注、配色或布局后，ArcTeX 会自动将幻灯片导出为 PDF，沿用原有裁切范围并实时更新本地论文预览，无需反复手动导出和上传。
+在 ArcTeX 中，**PowerPoint 幻灯片可以直接用作 LaTeX 插图**。建立关联后，只需在 PowerPoint 中调整标注、配色或布局。ArcTeX 会自动将幻灯片导出为 PDF，沿用原有裁切范围并实时更新论文预览，无需反复手动导出和上传。
 
-修改正文时，ArcTeX 可在原页预览改动的段落，同时在后台编译整篇文稿。通过 Overleaf 双向同步，作者可以集中提交修订后的插图和源码，并逐项核对合作者的修改。
+ArcTeX 在同一个原生 macOS 窗口中呈现项目文件、LaTeX 源码和 PDF 预览。快速编译会复用图片和交叉引用缓存。修改正文时，支持局部排版的段落会先在原页更新，整篇论文同时在后台编译。
 
 ![ArcTeX 主窗口，左侧为项目文件和大纲，中间为 LaTeX 源码，右侧为包含三棱镜插图的论文 PDF](docs/images/workspace-zh.png)
 
@@ -23,7 +23,7 @@ ArcTeX 支持**将 PowerPoint 幻灯片直接用作 LaTeX 插图**。在 PowerPo
 
 ## 安装与运行
 
-ArcTeX 支持 **macOS 14 及以上版本**，使用 **Tectonic** 编译 LaTeX。PowerPoint、AI 编辑和 Overleaf 同步均为可选功能。
+ArcTeX 支持 **macOS 14 及以上版本**，使用 **Tectonic** 编译 LaTeX。本地编辑和编译无需登录账号。
 
 通过 Homebrew 安装 Tectonic。
 
@@ -48,7 +48,7 @@ open Build/ArcTeX.app
 
 首次启动时，ArcTeX 会打开示例论文 *The Geometry of Light* 的可编辑副本。首次编译需要联网下载宏包，可能耗时数分钟。按 **⌘N** 新建项目，或按 **⌘O** 打开本地项目文件夹或 `.tex` 文件。TeX 可以读取本地文件，打开来源不明的项目时，建议先选择「仅编辑」检查源码。
 
-## PowerPoint 插图联动
+## PowerPoint 插图实时更新
 
 ### 插入或替换插图
 
@@ -81,7 +81,9 @@ ArcTeX 将插图保存为 `figures/` 目录下的单页 PDF，并在源码中插
 - 交稿前按 **⇧⌘回车** 执行完整编译。若编译失败，预览区会保留上次成功的 PDF。选择「查看日志」可定位错误。
 - 按 **⇧⌘E** 导出最近一次编译成功的 PDF。ArcTeX 也会在主文件旁自动保存预览。如果同目录已有无关的 `main.pdf`，应用会使用其他文件名，例如 `main-ArcTeX.pdf`。
 
-## Overleaf 双向同步
+## 可选集成
+
+### Overleaf 双向同步
 
 按 **⇧⌘O** 打开「文件 → Overleaf 双向同步…」。PowerPoint 插图会自动更新到本地项目。与 Overleaf 交换文件时，由作者核对并确认传输方向。
 
@@ -92,7 +94,7 @@ ArcTeX 将插图保存为 `figures/` 目录下的单页 PDF，并在源码中插
 
 选择文件名可对照两个版本。在 Git 模式下，逐项选择「上传」「下载」或「跳过」，再选择「确认更改…」。存在冲突的文件默认跳过。ArcTeX 会在覆盖本地文件前创建备份。同步时排除主文稿的预览 PDF，插图 PDF 可随源码一同上传。
 
-## AI 辅助编辑
+### AI 辅助编辑
 
 在本机安装并登录 Codex CLI（`codex`）、Claude Code（`claude`）或 Gemini CLI（`gemini`）。ArcTeX 会在 Homebrew 和常用的用户安装目录中检测这些命令行工具。
 
