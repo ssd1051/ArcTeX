@@ -1,0 +1,36 @@
+\documentclass[11pt]{article}
+\usepackage{graphicx}
+\usepackage{folio}
+
+\title{The Geometry of Light}
+\author{ArcTeX Lab}
+
+\begin{document}
+\maketitle
+
+A single beam of sunlight enters a glass prism.
+On the other side, a fan of colors appears.
+What determines the path of each ray?
+
+\section{Refraction}
+At a boundary between two transparent materials,
+Snell's law relates the angles measured from
+the surface normal to the refractive indices:
+\begin{equation}
+  n_1 \sin \theta_1 = n_2 \sin \theta_2 .
+\end{equation}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\linewidth]{figures/prism.pdf}
+  \caption{A prism separates light by wavelength.}
+  \label{fig:prism}
+\end{figure}
+
+\section{Dispersion}
+In ordinary glass, violet light travels more slowly
+than red light. Its larger refractive index leads
+to a greater deflection. A spectrum forms as the
+rays diverge beyond the second face of the prism.
+
+\end{document}

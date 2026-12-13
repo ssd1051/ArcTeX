@@ -1,0 +1,36 @@
+\ProvidesPackage{folio}[2026/12/13 A compact optics note]
+\RequirePackage{xcolor}
+\definecolor{ink}{HTML}{1F2844}
+\definecolor{muted}{HTML}{485572}
+\definecolor{accent}{HTML}{514FB6}
+
+% An A5 page keeps the body readable beside a source editor.
+\setlength{\paperwidth}{148mm}
+\setlength{\paperheight}{210mm}
+\AtBeginDocument{\special{papersize=148mm,210mm}\color{ink}}
+\setlength{\textwidth}{122mm}
+\setlength{\oddsidemargin}{\dimexpr13mm-1in\relax}
+\setlength{\topmargin}{\dimexpr13mm-1in\relax}
+\setlength{\headheight}{0pt}
+\setlength{\headsep}{0pt}
+\setlength{\textheight}{184mm}
+\setlength{\parindent}{0pt}
+\setlength{\intextsep}{7pt}
+\setlength{\abovedisplayskip}{7pt}
+\setlength{\belowdisplayskip}{7pt}
+\pagestyle{empty}
+
+\renewcommand{\maketitle}{%
+  {\color{accent}\sffamily\bfseries\footnotesize
+    \MakeUppercase{\@author}\quad /\quad OPTICS\hfill RESEARCH NOTE\quad 01\par
+    \vspace{5pt}\hrule height 0.7pt}
+  \vspace{15pt}
+  {\fontsize{26}{29}\selectfont\bfseries\@title\par}
+  \vspace{7pt}}
+\renewcommand{\section}{\@startsection{section}{1}{0pt}%
+  {13pt}{4pt}{\normalfont\large\bfseries}}
+\renewcommand{\@seccntformat}[1]{{\color{accent}\csname the#1\endcsname}\enspace}
+\long\def\@makecaption#1#2{%
+  \vskip 5pt
+  {\sffamily\small\color{muted}\centering
+    {\bfseries\color{accent}#1.}\enspace #2\par}}

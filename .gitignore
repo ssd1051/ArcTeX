@@ -1,0 +1,34 @@
+# Local builds, captured test windows and packaged applications
+/Build/
+/Release/
+/LiveCheck/
+*.app/
+*.dSYM/
+*.profdata
+*.profraw
+*.log
+*.xcuserstate
+xcuserdata/
+.DS_Store
+._*
+
+# Local settings, credentials and project data
+.env
+.env.*
+*.p12
+*.pem
+*.key
+*.mobileprovision
+*.token
+*.xcconfig
+/ArcTeX Data/
+/ArcTeX数据/
+.folio-*
+*.ppt
+*.pptx
+*.pptm
+*.zip
+*.synctex*
+*.aux
+*.pdf
+!Resources/Example/figures/prism.pdf

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>ArcTeX</string>
+    <key>CFBundleDisplayName</key><string>ArcTeX</string>
+    <key>CFBundleIdentifier</key><string>com.arctex.editor</string>
+    <key>CFBundleShortVersionString</key><string>1.10.0</string>
+    <key>CFBundleVersion</key><string>13</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleIconFile</key><string>ArcTeX.icns</string>
+    <key>CFBundleExecutable</key><string>ArcTeX</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>ArcTeX uses PowerPoint to preview, export and sync linked slides. It can also save changes to linked presentations.</string>
+    <key>CFBundleDocumentTypes</key>
+    <array><dict>
+        <key>CFBundleTypeName</key><string>LaTeX Source</string>
+        <key>CFBundleTypeExtensions</key><array><string>tex</string></array>
+        <key>CFBundleTypeRole</key><string>Editor</string>
+        <key>LSHandlerRank</key><string>Alternate</string>
+    </dict></array>
+</dict>
+</plist>
