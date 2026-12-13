@@ -15,11 +15,20 @@
 
 在 ArcTeX 中，**PowerPoint 幻灯片可以直接用作 LaTeX 插图**。建立关联后，只需在 PowerPoint 中调整标注、配色或布局。ArcTeX 会自动将幻灯片导出为 PDF，沿用原有裁切范围并实时更新论文预览，无需反复手动导出和上传。
 
+![PowerPoint 中的单束光变为彩色光谱，随后添加波长标注。右侧 ArcTeX 论文预览同步显示两次改动。](docs/demos/live-zh.gif)
+
+*演示使用示例幻灯片回放修改过程，右侧为 ArcTeX 实际编译的论文预览。播放时长已压缩。*
+
+<details>
+<summary>查看编辑器完整界面</summary>
+
 ArcTeX 在同一个原生 macOS 窗口中呈现项目文件、LaTeX 源码和 PDF 预览。快速编译会复用图片和交叉引用缓存。修改正文时，支持局部排版的段落会先在原页更新，整篇论文同时在后台编译。
 
 ![ArcTeX 主窗口，左侧为项目文件和大纲，中间为 LaTeX 源码，右侧为包含三棱镜插图的论文 PDF](docs/images/workspace-zh.png)
 
 *左侧大纲用于定位章节，中间编辑区显示 LaTeX 源码，右侧实时预览 PDF。通过第 25 行旁的「编辑 ▾」菜单可打开关联的幻灯片或调整裁切范围。*
+
+</details>
 
 ## 安装与运行
 
@@ -50,22 +59,69 @@ open Build/ArcTeX.app
 
 ## PowerPoint 插图实时更新
 
-### 插入或替换插图
-
 先在 Mac 版 Microsoft PowerPoint 中保存演示文稿。macOS 请求授权时，允许 ArcTeX 控制 PowerPoint。
+
+### 拖入演示文稿并插入图片
+
+将 `.pptx` 文件拖到 `figure` 环境中的空行。选择幻灯片，调整裁切范围，再点击「确定」。ArcTeX 会将单页 PDF 保存到 `figures/` 目录，在拖入位置插入 `\includegraphics` 命令，并建立与原幻灯片的关联。
+
+![将 Optics.pptx 拖到第 14 行，选择第 2 页并确认裁切。源码和论文预览中随即出现新插图。](docs/demos/drop-zh.gif)
+
+<details>
+<summary>动图 · 直接插入 PowerPoint 当前页</summary>
+
+将光标移到插入位置，点击「插入幻灯片」（⇧⌘P）。若同时打开了多份演示文稿，选择目标文稿。
+
+![通过工具栏插入 PowerPoint 当前页，确认裁切后，透镜光路图出现在论文中。](docs/demos/current-zh.gif)
+
+</details>
+
+<details>
+<summary>动图 · 替换插图，保留图注和标签</summary>
+
+将演示文稿拖到已有的 `\includegraphics` 命令上。选择新图后，原有宽度、图注和标签都会保留。
+
+![用透镜光路图替换波长曲线，保留原命令参数、图注和标签。](docs/demos/replace-zh.gif)
+
+</details>
+
+<details>
+<summary>静态图示 · 选页与裁切控件</summary>
 
 | 1. 选择幻灯片 | 2. 设置裁切范围 |
 | --- | --- |
 | ![幻灯片选择窗口，第二页三棱镜示意图已选中](docs/images/slides-zh.png) | ![裁切框保留三棱镜示意图，排除幻灯片标题](docs/images/crop-zh.png) |
 | 将演示文稿拖到源码空行，双击缩略图或按回车。如果 PowerPoint 已显示目标页，可直接选择「插入幻灯片」。 | 拖动边缘或角点调整裁切范围。「自动贴边」去除白边，「整页」恢复完整画面。选择「确定」插入图片。 |
 
-ArcTeX 将插图保存为 `figures/` 目录下的单页 PDF，并在源码中插入 `\includegraphics` 命令。将演示文稿拖到已有的 `\includegraphics` 命令上即可替换插图，保留原命令中的宽度等参数，以及图注和标签。
+</details>
 
-如需将文稿中已有的插图与幻灯片关联，在工具栏选择「链接 PPT」，选中目标插图，再选择已打开的演示文稿中的当前页。
+### 关联文稿中已有的插图
+
+将光标放到目标插图的 `\includegraphics` 命令中。点击「链接 PPT」，选择已打开演示文稿的当前页，再确认裁切。关联完成后，行号旁会出现「编辑 ▾」菜单。
+
+![将已有的 setup.pdf 关联到 Optics.pptx 第 2 页，确认后在底栏查看新链接。](docs/demos/link-zh.gif)
 
 ### 更新已关联的插图
 
 在源码行号旁选择「编辑 ▾ → 在 PowerPoint 中编辑」。保持演示文稿打开并启用「实时编译」。修改图中的标注、配色或布局后，ArcTeX 会沿用已保存的裁切范围。仅当可见区域发生变化时，论文预览才会刷新。如需更改可见区域，选择「调整裁切范围…」。
+
+<details>
+<summary>动图 · 重新调整已插入图片的裁切范围</summary>
+
+选择「编辑 ▾ → 调整裁切范围…」，拖动角点后点击「保存裁切」。插图会更新，源码中的图片引用保持不变。
+
+![依次拖动两个角点去掉图形四周的留白，保存后查看论文中的裁切结果。](docs/demos/crop-zh.gif)
+
+</details>
+
+<details>
+<summary>动图 · 暂停和恢复单张插图的同步</summary>
+
+打开底栏的「PPT 链接」，点击目标插图旁的暂停按钮。论文暂时保留原图，恢复同步后再载入最新修改。
+
+![暂停时论文仍显示原光谱图，恢复同步后显示新增的波长标注。](docs/demos/pause-zh.gif)
+
+</details>
 
 <img src="docs/images/links-zh.png" width="420" alt="PowerPoint 链接面板，可立即刷新、编辑、暂停、断开链接或关闭自动保存">
 

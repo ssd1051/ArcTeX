@@ -15,11 +15,20 @@ Revising a research paper near a submission deadline often means exporting, crop
 
 With ArcTeX, **insert a PowerPoint slide once and keep editing it in PowerPoint**. ArcTeX automatically exports the slide to PDF, reapplies the saved crop, and updates the figure in the LaTeX manuscript. Changes to labels, colors, and layout appear directly in the live preview.
 
+![A PowerPoint diagram changes from a single ray to a spectrum. The figure in the ArcTeX PDF follows both the new colors and the wavelength labels.](docs/demos/live-en.gif)
+
+*Demo replay using a sample presentation and the PDF compiled by ArcTeX. The sequence is condensed.*
+
+<details>
+<summary>Workspace overview</summary>
+
 Project files, LaTeX source, and the PDF preview share one native macOS window. Fast compilation reuses cached images and cross-references. For supported edits, the revised paragraph appears in place while the full paper compiles in the background.
 
 ![ArcTeX workspace with the project outline, LaTeX source, and a live PDF preview of a paper on prism dispersion](docs/images/workspace-en.png)
 
 *The project outline is on the left, the source editor is in the center, and the compiled PDF is on the right. The **Edit ▾** menu beside line 25 provides access to the linked slide and its crop settings.*
+
+</details>
 
 ## Installation
 
@@ -50,22 +59,69 @@ On first launch, ArcTeX opens an editable copy of *The Geometry of Light*. Tecto
 
 ## Live PowerPoint figure updates
 
-### Insert or replace a figure
-
 Save the presentation in Microsoft PowerPoint for Mac. Grant ArcTeX permission to control PowerPoint when prompted by macOS.
+
+### Drag a presentation into the editor
+
+Drop a `.pptx` file onto a blank line in a `figure` environment. Select the slide, adjust the crop, and choose **Confirm**. ArcTeX saves a one-page PDF in `figures/`, inserts `\includegraphics` at the drop location, and links the figure to the slide.
+
+![Drag Optics.pptx to line 14, select slide 2, confirm the crop, and see the new LaTeX command and PDF figure.](docs/demos/drop-en.gif)
+
+<details>
+<summary>Demo · Insert the slide currently open in PowerPoint</summary>
+
+Place the cursor at the insertion point and select **Insert Slide** (⇧⌘P). If several presentations are open, select the one to use.
+
+![Insert the current PowerPoint slide with the toolbar button and confirm the cropped lens diagram.](docs/demos/current-en.gif)
+
+</details>
+
+<details>
+<summary>Demo · Replace a figure and preserve its caption and label</summary>
+
+Drop the presentation onto an existing `\includegraphics` command to replace the figure. Its width, caption, and label stay in place.
+
+![Replace a wavelength plot with a lens diagram while keeping the original figure options, caption, and label.](docs/demos/replace-en.gif)
+
+</details>
+
+<details>
+<summary>Still images · Slide picker and crop controls</summary>
 
 | 1. Select the slide | 2. Set the crop |
 | --- | --- |
 | ![PowerPoint slide picker with the second slide selected](docs/images/slides-en.png) | ![Crop selection around the prism diagram with the slide title excluded](docs/images/crop-en.png) |
 | Drag a presentation onto a blank line in the editor. Double-click a thumbnail or press Return. To insert the slide currently displayed in PowerPoint, select **Insert Slide**. | Drag an edge or corner to adjust the crop. **Auto Crop** trims white margins. **Full Slide** restores the original frame. Select **Confirm** to insert the figure. |
 
-ArcTeX writes a single-page PDF to `figures/` and inserts an `\includegraphics` command. To replace an existing figure, drop the presentation onto its `\includegraphics` command. ArcTeX preserves the command options, caption, and label.
+</details>
 
-To link a figure already in the manuscript, select **Link Slide** in the toolbar, choose the figure, and select the current slide from an open presentation.
+### Link an existing LaTeX figure
+
+Place the cursor inside the target `\includegraphics` command. Select **Link Slide**, choose the current slide from an open presentation, and confirm the crop. The **Edit ▾** menu appears beside the linked line.
+
+![Link the existing setup.pdf figure to slide 2 in Optics.pptx and verify the new link in the status bar.](docs/demos/link-en.gif)
 
 ### Update a linked figure
 
 Select **Edit ▾ → Edit in PowerPoint** beside the source line. Keep the presentation open and **Live Compile** enabled. As the slide changes, ArcTeX reapplies the saved crop and updates the PDF preview when the visible figure changes. Edits outside the crop leave the preview in place. Use **Adjust Crop…** to change the visible area.
+
+<details>
+<summary>Demo · Adjust the crop after insertion</summary>
+
+Choose **Edit ▾ → Adjust Crop…** and drag the corner handles. **Save Crop** updates the figure without changing its LaTeX reference.
+
+![Trim white margins by dragging two corners, save the crop, and verify that the PDF shows the larger figure.](docs/demos/crop-en.gif)
+
+</details>
+
+<details>
+<summary>Demo · Pause and resume updates for one figure</summary>
+
+Open **PPT Links** and select the pause icon beside a figure. The manuscript keeps the previous PDF until updates resume.
+
+![Pause the link, keep the previous spectrum in the paper, and resume to show the latest wavelength labels.](docs/demos/pause-en.gif)
+
+</details>
 
 <img src="docs/images/links-en.png" width="420" alt="PowerPoint Links panel with refresh, edit, pause, unlink, and autosave controls">
 
