@@ -3,8 +3,12 @@ import SwiftUI
 
 @MainActor
 final class LinkMonitor: ObservableObject {
+    private let savedSlides = SavedSlideTracker()
     @Published private(set) var links = [FigureLink]() {
-        didSet { studio?.editor.linkedFigurePaths = Set(links.map(\.path)) }
+        didSet {
+            studio?.editor.linkedFigurePaths = Set(links.map(\.path))
+            savedSlides.reconcile(links, enabled: updatePolicy == .onSave)
+        }
     }
     // Only a user-initiated refresh should animate the badge. An idle probe or
     // a scan of unrelated slides must not invalidate the sidebar or PDF layout.
@@ -16,11 +20,47 @@ final class LinkMonitor: ObservableObject {
     @Published private(set) var lastSync: Date?
     @Published private(set) var failure: String?
 
+    @Published private(set) var updatePolicy = SlideUpdatePolicy.live
+    private var policyPreferences: AppPreferences?
+    private var burst = SlideEditBurst()
+    private var queuedRefresh = false
+    var isEditorActive: () -> Bool = { NSApp.isActive }
+
+    private var automaticPDFAllowed: Bool {
+        switch updatePolicy {
+        case .onReturn: return isEditorActive() && !isPowerPointActive()
+        case .live, .onSave: return true
+        case .manual: return false
+        }
+    }
+
+    func setUpdatePolicy(_ policy: SlideUpdatePolicy) {
+        guard policy != updatePolicy else { return }
+        updatePolicy = policy
+        savedSlides.reconcile(links, enabled: policy == .onSave)
+        policyPreferences?.set(policy.rawValue, forKey: SlideUpdatePolicy.preference)
+        cancel()
+        schedule()
+        nextRun = .distantPast
+    }
+
+    func editorActivated() {
+        guard updatePolicy == .onReturn, !links.isEmpty else { return }
+        lastActivity = activity()
+        nextRun = .distantPast
+        let token = session
+        Task { [weak self] in
+            guard let self, self.session == token, self.automaticPDFAllowed else { return }
+            await self.checkForeground()
+        }
+    }
+
     @Published private(set) var savePresentations = true
+    var shouldSavePresentations: Bool { savePresentations && updatePolicy != .onSave }
     var saveDeck: ([SlideLink]) async throws -> Void = LiveSlides.saveLinked
 
     func setSavePresentations(_ enabled: Bool) {
-        guard enabled != savePresentations else { return }
+        guard updatePolicy != .onSave, enabled != savePresentations else { return }
         savePresentations = enabled
         if enabled { quiet = quiet.filter { !$0.value.hadUnsavedChanges } }
         if studio?.remember == true { AppPreferences.shared.set(!enabled, forKey: "disableLinkedSaving") }
@@ -49,6 +89,8 @@ final class LinkMonitor: ObservableObject {
         }
     }
     private var quiet = [String: Observation]()
+    // Only the export commits this work. Saving the original never clears it.
+    private var awaitingExport = Set<String>()
     private var checking = false
     private var lastActivity = 0.0
     private struct Observation {
@@ -59,10 +101,13 @@ final class LinkMonitor: ObservableObject {
     }
     private var session = UUID()
 
-    func configure(for studio: Studio) {
+    func configure(for studio: Studio, preferences: AppPreferences? = nil) {
         stop()
         self.studio = studio
         probe = studio.remember ? LiveSlides.isEdited : nil
+        policyPreferences = preferences ?? (studio.remember ? .shared : nil)
+        let preference = policyPreferences?.string(forKey: SlideUpdatePolicy.preference)
+        updatePolicy = preference.flatMap(SlideUpdatePolicy.init(rawValue:)) ?? .live
         savePresentations = studio.remember && !AppPreferences.shared.bool(forKey: "disableLinkedSaving")
         let local = studio.remember ? nil : studio.root.appendingPathComponent(".folio-test-links")
         let storage = LinkStore(root: studio.root, storage: local)
@@ -80,9 +125,11 @@ final class LinkMonitor: ObservableObject {
     func stop() {
         cancel()
         quiet = [:]
+        awaitingExport = []
         temporaryPauses = []
         links = []
         studio = nil
+        policyPreferences = nil
         store = nil
         originals = nil
         reportedIssues = [:]
@@ -92,6 +139,8 @@ final class LinkMonitor: ObservableObject {
 
     private func cancel() {
         session = UUID()
+        burst = SlideEditBurst()
+        queuedRefresh = false
         tick?.cancel()
         job?.cancel()
         checking = false
@@ -170,7 +219,7 @@ final class LinkMonitor: ObservableObject {
         if link != resumed { try persist(links.map { $0.id == link.id ? resumed : $0 }) }
         if link != resumed || reportedIssues[link.path] != nil { quiet[link.slide.deckPath] = nil }
         nextRun = .distantPast
-        guard !syncing, studio?.dirty == false else { return }
+        guard updatePolicy != .onSave, !syncing, studio?.dirty == false else { return }
         let path = link.slide.deckPath
         if probe == nil {
             let group = links.filter { !$0.paused && $0.slide.deckPath == path }
@@ -290,7 +339,11 @@ final class LinkMonitor: ObservableObject {
         guard links.contains(link) else { return }
         do {
             try persist(links.map { $0.id == link.id ? $0.pausing(!link.paused) : $0 })
-            if link.paused { refreshNow() }
+            if link.paused {
+                quiet[link.slide.deckPath] = nil
+                nextRun = .distantPast
+                if updatePolicy != .onSave && automaticPDFAllowed { refreshNow() }
+            }
         } catch { failure = error.localizedDescription }
     }
 
@@ -307,6 +360,7 @@ final class LinkMonitor: ObservableObject {
         try saveRecords(next, store: store)
         cancel()
         links = next
+        awaitingExport.formIntersection(next.filter { !$0.paused }.map { $0.slide.deckPath })
         let enabled = Set(next.filter { !$0.paused }.map(\.path))
         reportedIssues = reportedIssues.filter { enabled.contains($0.key) }
         failure = nil
@@ -346,13 +400,23 @@ final class LinkMonitor: ObservableObject {
         if editing && !wasEditing { nextRun = .distantPast }
         wasEditing = editing
         guard returned || Date() >= nextRun else { return }
-        nextRun = Date().addingTimeInterval(editing ? 2 : 20)
+        if editing && updatePolicy == .live {
+            let idle = [CGEventType.keyDown, .leftMouseUp, .leftMouseDragged].map {
+                CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0)
+            }.min() ?? .infinity
+            if burst.shouldWait(at: ProcessInfo.processInfo.systemUptime, idle: idle) { return }
+        } else { burst = SlideEditBurst() }
+        nextRun = updatePolicy == .onSave ? .distantPast : Date().addingTimeInterval(editing ? 2 : 20)
         if editing || returned { lastActivity = activity() }
         await checkChanges(input: lastActivity)
     }
 
     func checkChanges(input: Double? = nil, inspecting focus: String? = nil) async {
         guard !syncing, let studio, !studio.dirty else { return }
+        if updatePolicy == .onSave {
+            await checkSaves()
+            return
+        }
         guard let probe else {
             let active = links.filter { !$0.paused }
             guard !active.isEmpty else { return }
@@ -362,7 +426,12 @@ final class LinkMonitor: ObservableObject {
         }
         let id = session
         checking = true
-        defer { if session == id { checking = false } }
+        defer {
+            if session == id {
+                checking = false
+                performQueuedRefresh()
+            }
+        }
         let edits = input ?? activity()
         let active = links.filter { !$0.paused }
         var pending = [FigureLink]()
@@ -374,11 +443,26 @@ final class LinkMonitor: ObservableObject {
             let stamp = DeckStamp(path)
             let paths = Set(group.map(\.path))
             let revised = previous?.stamp != stamp || previous?.paths != paths
-            guard focus != nil || revised || previous?.edits != edits else { continue }
+            let flushPending = awaitingExport.contains(path) && automaticPDFAllowed
+            guard focus != nil || revised || previous?.edits != edits || flushPending else { continue }
             do {
-                let dirty = try await probe(path)
+                // Office can omit a presentation from its collection for a
+                // moment immediately after saving or exporting it.
+                let dirty: Bool
+                if previous != nil || focus != nil {
+                    dirty = try await LinkCycle.retryWhileBusy { [weak self] in
+                        guard let self, self.session == id else { throw CancellationError() }
+                        return try await probe(path)
+                    }
+                } else {
+                    dirty = try await probe(path)
+                }
                 guard session == id, !Task.isCancelled else { return }
-                if revised || dirty || previous?.hadUnsavedChanges == true {
+                if revised || dirty || previous?.hadUnsavedChanges == true || awaitingExport.contains(path) {
+                    guard automaticPDFAllowed else {
+                        try await postpone(group, path: path, dirty: dirty, stamp: stamp, edits: edits, token: id)
+                        continue
+                    }
                     pending += group
                     state[path] = dirty
                     observed[path] = stamp
@@ -404,10 +488,102 @@ final class LinkMonitor: ObservableObject {
         await job?.value
     }
 
+    private func checkSaves(explicit: Bool = false) async {
+        guard let probe, let studio, !studio.dirty else { return }
+        let token = session
+        checking = true
+        defer {
+            if session == token {
+                checking = false
+                performQueuedRefresh()
+            }
+        }
+        var pending = [FigureLink]()
+        var stamps = [String: DeckStamp]()
+        let active = links.filter { !$0.paused }
+        for (path, group) in Dictionary(grouping: active, by: { $0.slide.deckPath }) {
+            let stamp = DeckStamp(path)
+            guard savedSlides.needsCheck(path, stamp:stamp, explicit:explicit) else { continue }
+            do {
+                let dirty = try await LinkCycle.retryWhileBusy { try await probe(path) }
+                guard token == session, !Task.isCancelled else { return }
+                if savedSlides.ready(path, stamp:stamp, dirty:dirty) {
+                    pending += group
+                    stamps[path] = stamp
+                }
+            } catch {
+                guard token == session, !Task.isCancelled else { return }
+                savedSlides.record(path, stamp:stamp, success:false)
+                let issue = LinkIssue(error)
+                for link in group where reportedIssues[link.path] != issue {
+                    reportedIssues[link.path] = issue
+                }
+            }
+        }
+        guard session == token, !studio.dirty, !Task.isCancelled else { return }
+        guard !pending.isEmpty else {
+            if explicit { studio.inform(L("No new PowerPoint saves detected", "尚未检测到新的 PPT 保存")) }
+            return
+        }
+        startRefresh(pending, edits:activity(), dirty:[:], observed:stamps, manual:explicit)
+        await job?.value
+    }
+
+    private func postpone(_ group: [FigureLink], path: String, dirty: Bool,
+                          stamp: DeckStamp, edits: Double, token: UUID) async throws {
+        awaitingExport.insert(path)
+        let observation = Observation(stamp: stamp, edits: edits, paths: Set(group.map(\.path)),
+                                      hadUnsavedChanges: dirty && !savePresentations)
+        quiet[path] = observation
+        guard dirty, savePresentations, let store else { return }
+        let active = group.filter { store.isReferenced($0) }
+        guard !active.isEmpty, session == token, !Task.isCancelled else { return }
+        do {
+            let slides = Array(Set(active.map(\.slide)))
+            try await LinkCycle.retryWhileBusy { [weak self] in
+                guard let self, self.session == token, self.savePresentations else { throw CancellationError() }
+                try await self.saveDeck(slides)
+            }
+        } catch {
+            guard session == token, !Task.isCancelled else { return }
+            let warning = LinkIssue.autosave(LinkIssue(error))
+            for item in active where reportedIssues[item.path] != warning { reportedIssues[item.path] = warning }
+            return
+        }
+        guard session == token, !Task.isCancelled else { return }
+        quiet[path] = Observation(stamp: DeckStamp(path), edits: edits, paths: observation.paths,
+                                  hadUnsavedChanges: false)
+        for item in active {
+            guard case .autosave? = reportedIssues[item.path] else { continue }
+            reportedIssues[item.path] = nil
+        }
+    }
+
+    private func performQueuedRefresh() {
+        guard !syncing, queuedRefresh else { return }
+        queuedRefresh = false
+        refreshNow()
+    }
+
     func refreshNow() {
-        guard !syncing, let studio, !studio.dirty else { return }
+        if syncing {
+            if !manualRefresh { queuedRefresh = true }
+            return
+        }
+        guard let studio else { return }
+        do { try studio.flush() } catch { studio.problem = error.localizedDescription; return }
         let enabled = links.filter { !$0.paused }
         guard !enabled.isEmpty else { return }
+        if updatePolicy == .onSave {
+            let token = session
+            checking = true
+            job = Task { [weak self] in
+                guard let self, self.session == token, !Task.isCancelled else { return }
+                self.checking = false
+                await self.checkSaves(explicit:true)
+            }
+            return
+        }
         startRefresh(enabled, edits: activity(), dirty: [:], manual: true)
     }
 
@@ -416,9 +592,27 @@ final class LinkMonitor: ObservableObject {
         guard let store else { return }
         let id = session
         let beganAt = activity()
-        let run = fetch
+        if !manual && !automaticPDFAllowed {
+            awaitingExport.formUnion(enabled.map { $0.slide.deckPath })
+            return
+        }
+        let export = fetch
+        let run = { @MainActor [weak self] (slides: [SlideLink]) async throws -> [SlideLink: Data] in
+            guard let self, self.session == id, !Task.isCancelled else { throw CancellationError() }
+            guard manual || self.automaticPDFAllowed else { throw PostponeSlideExport() }
+            guard self.updatePolicy == .onSave else { return try await export(slides) }
+            guard let path = slides.first?.deckPath, let stamp = observed[path], let probe = self.probe,
+                  DeckStamp(path) == stamp, try await !probe(path), self.session == id else {
+                throw PostponeSlideExport()
+            }
+            let bytes = try await export(slides)
+            guard self.session == id, try await !probe(path), DeckStamp(path) == stamp else {
+                throw PostponeSlideExport()
+            }
+            return bytes
+        }
         let cache = originals
-        let saver = savePresentations ? saveDeck : nil
+        let saver = shouldSavePresentations ? saveDeck : nil
         let decks = Dictionary(grouping: enabled, by: { $0.slide.deckPath })
         let savePaths = Set(decks.keys.filter { manual || dirty[$0] != false })
         let stamps = observed.isEmpty ? Dictionary(uniqueKeysWithValues: decks.keys.map { ($0, DeckStamp($0)) }) : observed
@@ -429,11 +623,25 @@ final class LinkMonitor: ObservableObject {
             let result = await LinkCycle.collect(enabled, store: store, cache: cache, save: saver, savePaths: savePaths, fetch: run)
             guard let self, self.session == id, !Task.isCancelled else { return }
             if self.studio?.dirty == false, self.studio?.deckRequest == nil {
-                self.finish(result, store: store, pending: enabled, manual: manual)
+                var skipped = result.postponed
+                if self.updatePolicy == .onSave {
+                    for (path, stamp) in stamps where stamp != DeckStamp(path) { skipped.insert(path) }
+                }
+                let checked = enabled.filter { !skipped.contains($0.slide.deckPath) }
+                self.finish(result, store: store, pending: checked, manual: manual)
                 for (path, group) in decks {
+                    if skipped.contains(path) {
+                        self.awaitingExport.insert(path)
+                        continue
+                    }
+                    self.awaitingExport.remove(path)
                     // A stale LaTeX reference is a per-figure issue, never an
                     // unsaved change in the PowerPoint presentation.
                     let success = group.allSatisfy { result.inactive.contains($0.path) || self.reportedIssues[$0.path] == nil }
+                    if self.updatePolicy == .onSave, let saved = stamps[path] {
+                        self.savedSlides.record(path, stamp:saved, success:success)
+                        continue
+                    }
                     let autoSaved = saver != nil && savePaths.contains(path)
                     if success && autoSaved && self.activity() != beganAt {
                         // PowerPoint may have saved a newer change than the PDF just exported.
@@ -451,16 +659,19 @@ final class LinkMonitor: ObservableObject {
             if manual { self.manualRefresh = false }
             let base = self.wasEditing ? (result.completed ? 2.0 : 12.0) : 20.0
             let delay = max(base, min(60, -start.timeIntervalSinceNow * 1.5))
-            self.nextRun = Date().addingTimeInterval(delay)
+            self.nextRun = self.updatePolicy == .onSave ? .distantPast : Date().addingTimeInterval(delay)
+            self.performQueuedRefresh()
         }
     }
 
     private func finish(_ changes: LinkCycle, store: LinkStore, pending: [FigureLink], manual: Bool) {
         guard let studio, !studio.dirty else { return }
-        var issues = changes.errors
+        let checked = Set(pending.map(\.path))
+        guard !checked.isEmpty else { return }
+        var issues = changes.errors.filter { checked.contains($0.key) }
         let previous = links
         let next = links.map { link -> FigureLink in
-            guard changes.changed[link.path] != nil || changes.originals[link.path] != nil,
+            guard checked.contains(link.path), changes.changed[link.path] != nil || changes.originals[link.path] != nil,
                   store.isReferenced(link) else { return link }
             do {
                 let updated = try changes.changed[link.path].map { try store.update(link, data: $0) } ?? link
@@ -470,7 +681,6 @@ final class LinkMonitor: ObservableObject {
                 return updated
             } catch { issues[link.path] = LinkIssue(error); return link }
         }
-        let checked = Set(pending.map(\.path))
         let updatedIssues = reportedIssues.filter { !checked.contains($0.key) }.merging(issues) { _, new in new }
         if updatedIssues != reportedIssues { reportedIssues = updatedIssues }
         if changes.completed && (manual || next != previous) { lastSync = Date() }
@@ -486,6 +696,7 @@ final class LinkMonitor: ObservableObject {
 private struct LinkCycle {
     var changed = [String: Data]()
     var inactive = Set<String>()
+    var postponed = Set<String>()
     var originals = [String: Data]()
     var errors = [String: LinkIssue]()
     var completed = false
@@ -528,6 +739,9 @@ private struct LinkCycle {
                         result.completed = true
                     } catch { result.errors[item.path] = LinkIssue(error) }
                 }
+            } catch is PostponeSlideExport {
+                result.postponed.formUnion(slides.map(\.deckPath))
+                continue
             } catch {
                 for link in group { result.errors[link.path] = LinkIssue(error) }
             }
@@ -545,7 +759,7 @@ private struct LinkCycle {
         return result
     }
 
-    private static func retryWhileBusy<T>(_ work: () async throws -> T) async throws -> T {
+    static func retryWhileBusy<T>(_ work: () async throws -> T) async throws -> T {
         for delay in [300, 650] {
             try Task.checkCancellation()
             do { return try await work() }

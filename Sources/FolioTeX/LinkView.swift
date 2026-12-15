@@ -42,8 +42,8 @@ struct LinkPicker: View {
                 targetPicker
                 Divider()
                 sourcePicker
-                Text(L("Save the presentation first. By default, ArcTeX syncs this slide every few seconds and autosaves the entire presentation. Use PPT Links to change this.",
-                       "请先保存一次演示文稿。链接会跟随这张幻灯片。默认每隔几秒同步并自动保存整份演示稿，可在底部「PPT 链接」管理。"))
+                Text(L("Save the presentation first. Use PPT Links to choose when figures update and control autosave for the entire presentation.",
+                       "请先保存一次演示文稿。可在底部「PPT 链接」设置同步时机，或管理整份演示文稿的自动保存。"))
                     .font(.caption).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
             }
         }.padding(16).frame(width: 365)
@@ -123,7 +123,7 @@ struct LinkBadge: View {
     }
 
     var body: some View {
-        if !monitor.links.isEmpty || issue {
+        if visible || !monitor.links.isEmpty || issue {
             Button { visible.toggle() } label: {
                 HStack(spacing: 5) {
                     if monitor.manualRefresh { ProgressView().controlSize(.mini) }
@@ -135,9 +135,8 @@ struct LinkBadge: View {
                 }.lineLimit(1).frame(height: 23).padding(.horizontal, 5)
             }.buttonStyle(SoftButton(tone: issue ? .ppt : paused ? .muted : .folio))
                 .help(L("Manage PowerPoint links", "查看与管理 PowerPoint 链接"))
-                .popover(isPresented: $visible, arrowEdge: .top) {
-                    LinkManager(studio: studio, monitor: monitor)
-                }
+                .background(LinkPopover(studio: studio, monitor: monitor, visible: $visible))
+                .onChange(of: studio.main) { _, _ in visible = false }
         }
     }
 }
@@ -145,6 +144,7 @@ struct LinkBadge: View {
 struct LinkManager: View {
     @ObservedObject var studio: Studio
     @ObservedObject var monitor: LinkMonitor
+    var close: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -155,27 +155,36 @@ struct LinkManager: View {
                     ProgressView().controlSize(.small)
                 } else {
                     Button { monitor.refreshNow() } label: {
-                        Label(L("Refresh Now", "立即刷新"), systemImage: "arrow.clockwise").font(.callout).padding(5)
+                        Label(monitor.updatePolicy == .onSave ? L("Check for Saves", "检查保存") : L("Refresh Now", "立即刷新"),
+                              systemImage: "arrow.clockwise").font(.callout).padding(5)
                     }.buttonStyle(SoftButton(tone: .folio)).disabled(monitor.links.allSatisfy(\.paused))
                 }
             }
+            SlidePolicyPicker(monitor: monitor)
+            Text(monitor.updatePolicy.hint).font(.caption).foregroundStyle(Color.muted)
+                .fixedSize(horizontal: false, vertical: true)
             Toggle(L("Autosave linked PowerPoint presentations", "自动保存已链接的 PowerPoint 文稿"), isOn: Binding(
-                get: { monitor.savePresentations }, set: { monitor.setSavePresentations($0) }
+                get: { monitor.shouldSavePresentations }, set: { monitor.setSavePresentations($0) }
             )).toggleStyle(.switch).controlSize(.small)
-                .help(L("Saves all changes in presentations that are syncing with this project.",
-                        "仅保存当前工程正在同步的演示稿，文件中所有已提交的改动都会被保存。"))
+                .disabled(monitor.updatePolicy == .onSave)
+                .help(monitor.updatePolicy == .onSave
+                      ? L("ArcTeX restores your autosave setting when you leave On Save mode.",
+                          "保存同步期间暂停主动保存，切换模式后恢复原设置。")
+                      : L("Saves all changes in presentations that are syncing with this project.",
+                          "仅保存当前工程正在同步的演示稿，文件中所有已提交的改动都会被保存。"))
             if let failure = monitor.failure {
                 Text(failure).foregroundStyle(Color.ppt).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
             if !monitor.links.isEmpty {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(monitor.links) { link in
-                            Divider()
-                            LinkRow(studio: studio, monitor: monitor, link: link)
-                        }
+                ViewThatFits(in: .vertical) {
+                    if monitor.links.count <= 4 {
+                        VStack(alignment: .leading, spacing: 0) { rows }
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                }.frame(height: min(338, CGFloat(monitor.links.count) * 84 + CGFloat(monitor.problems.count) * 44))
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) { rows }
+                    }.frame(height: 338)
+                }.frame(maxHeight: 338)
             }
             if let last = monitor.lastSync {
                 HStack(spacing: 4) {
@@ -185,7 +194,15 @@ struct LinkManager: View {
             }
             Text(L("Unlinking keeps the latest PDF in your project.", "断开链接后，文稿会保留最后一次更新的 PDF。"))
                 .font(.caption).foregroundStyle(Color.muted)
-        }.padding(15).frame(width: 375).foregroundStyle(Color.ink)
+        }.padding(15).frame(width: 375).fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(Color.ink).tint(.folio)
+    }
+
+    private var rows: some View {
+        ForEach(monitor.links) { link in
+            Divider()
+            LinkRow(studio: studio, monitor: monitor, link: link, dismiss: close)
+        }
     }
 }
 
@@ -193,7 +210,7 @@ struct LinkRow: View {
     @ObservedObject var studio: Studio
     @ObservedObject var monitor: LinkMonitor
     let link: FigureLink
-    @Environment(\.dismiss) private var dismiss
+    var dismiss: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {

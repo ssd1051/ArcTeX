@@ -45,6 +45,11 @@ func runLanguageTests() async throws {
         try await Task.sleep(for: .milliseconds(60))
         try check(NSApp.mainMenu?.item(withTitle: title) != nil, "Menu refreshes without restart")
         try check(InterfaceLanguage.saved(in: AppPreferences(file: settings)) == language, "Language survives relaunch")
+        let commands = NSApp.mainMenu?.items.flatMap { $0.submenu?.items ?? [] } ?? []
+        for name in [L("AI Settings…", "AI 设置…"), L("Build Diagnostics & History", "编译诊断与历史"),
+                     L("PowerPoint Sync Mode", "PPT 同步方式")] {
+            try check(commands.contains { $0.title == name }, "Missing translated command \(name)")
+        }
         try check(L("One", "一") == (language == .chinese ? "一" : "One"), "Language applies to messages")
         try check(SlideFailure.permission.localizedDescription.contains(language == .chinese ? "自动化" : "Automation"),
                   "Errors follow the chosen language")

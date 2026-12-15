@@ -17,6 +17,7 @@ struct AssistantPane: View {
                 Text(range.length > 0 ? L("Rewrite selection", "改写选区") : L("Insert at cursor", "在光标处生成"))
                     .font(.system(size: 11)).foregroundStyle(Color.muted)
                 Spacer()
+                Tool("gearshape", L("AI Settings", "AI 设置"), size: 23) { studio.showAISettings = true }
                 Tool("xmark", L("Close  ⌘K", "关闭  ⌘K"), size: 22) { studio.toggleAI() }
             }
             HStack(alignment: .bottom, spacing: 8) {
@@ -37,7 +38,8 @@ struct AssistantPane: View {
                 .overlay { RoundedRectangle(cornerRadius: 9).stroke(focused ? Color.folio.opacity(0.65) : Color.line) }
             if let error = studio.aiError {
                 Text(error).foregroundStyle(.red).font(.caption).textSelection(.enabled)
-            } else if studio.provider.executable == nil {
+                Button(L("Check AI Connection…", "检查 AI 连接…")) { studio.showAISettings = true }.buttonStyle(.link)
+            } else if !studio.connections.available(studio.provider) {
                 Text(L("\(studio.provider.title) not found. \(studio.provider.setup)", "未检测到 \(studio.provider.title)。\(studio.provider.setup)")).font(.caption).textSelection(.enabled)
             } else if studio.generating || !studio.suggestion.isEmpty {
                 result
@@ -51,7 +53,7 @@ struct AssistantPane: View {
 
     private var canSend: Bool {
         !studio.generating && !studio.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && studio.provider.executable != nil
+            && studio.connections.available(studio.provider)
     }
 
     private var result: some View {
@@ -136,7 +138,7 @@ struct StatusBar: View {
     var body: some View {
         let location = Workspace.location(in: studio.text, at: studio.selection.location)
         return HStack(spacing: 11) {
-            Button { studio.showLog.toggle() } label: {
+            Button { studio.toggleDiagnostics() } label: {
                 HStack(spacing: 6) {
                     if studio.compiling { ProgressView().controlSize(.mini) }
                     else { Circle().fill(studio.buildError ? Color.red : studio.previewStale ? Color.orange : Color.success).frame(width: 7, height: 7) }
@@ -145,7 +147,7 @@ struct StatusBar: View {
                     Image(systemName: "chevron.up").font(.system(size: 9, weight: .medium))
                 }.padding(.horizontal, 5).frame(height: 23)
             }.buttonStyle(SoftButton(tone: studio.buildError ? .red : .muted))
-                .popover(isPresented: $studio.showLog, arrowEdge: .top) { log }
+                .help(L("Show diagnostics, history and build log  ⇧⌘D", "打开编译诊断、历史记录和原始日志  ⇧⌘D"))
             Hairline(vertical: true).frame(height: 12)
             Toggle(L("Live Compile", "实时编译"), isOn: $studio.autoCompile).toggleStyle(.switch).controlSize(.mini)
                 .fixedSize()
@@ -185,28 +187,18 @@ struct StatusBar: View {
             .padding(.leading, 12).padding(.trailing, 17).frame(height: 30).background(Color.sheet)
     }
     private var state: String {
+        if studio.saveError != nil { return L("Save failed · Build skipped", "保存失败 · 未编译") }
+        if studio.buildError && !studio.compiling {
+            let errors = studio.diagnostics.filter { $0.severity == .error }.count
+            guard errors > 0 else { return L("Rebuild pending", "等待重新编译") }
+            return L(errors == 1 ? "Build failed · 1 error" : "Build failed · \(errors) errors", "编译失败 · \(errors) 个错误")
+        }
         if studio.previousPreview {
             if studio.compiling { return L("Last preview · Updating", "上次预览 · 正在更新") }
             return studio.buildError ? L("Last preview · Build failed", "上次预览 · 编译出错") : L("Last preview · Pending", "上次预览 · 待编译")
         }
         if studio.compiling { return studio.localPreview == nil ? L("Compiling", "编译中") : L("Compiling full document", "整篇校对中") }
-        if studio.buildError { return L("Build failed", "编译出错") }
         if studio.previewStale { return L("Build pending", "待编译") }
         return studio.usedFastBuild ? L("Fast build", "快速编译成功") : L("Full build", "完整编译成功")
-    }
-    private var log: some View {
-        VStack(alignment: .leading) {
-            HStack {
-                Text(L("Build Log", "编译日志")).font(.headline)
-                Spacer()
-                Text(studio.main.lastPathComponent).foregroundStyle(.secondary)
-            }
-            Divider()
-            ScrollView {
-                Text(studio.log.isEmpty ? L("Waiting for the first build…", "等待首次编译完成…") : studio.log)
-                    .font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }.padding().frame(width: 560, height: 310)
     }
 }

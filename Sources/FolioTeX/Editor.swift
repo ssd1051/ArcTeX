@@ -13,6 +13,13 @@ private extension NSRange {
 final class EditorBridge {
     weak var textView: NSTextView?
     var onDoubleClick: ((Int, String) -> Void)?
+    var onDiagnostic: ((Int) -> Void)?
+    var diagnosticMarks: [Int: String] = [:] {
+        didSet {
+            guard oldValue != diagnosticMarks else { return }
+            (textView as? EditorTextView)?.refreshDiagnostics()
+        }
+    }
     var onFileDrop: ((URL, Int) -> Void)?
     var onEditFigure: ((String) -> Void)?
     var onCropFigure: ((String) -> Void)?
@@ -95,7 +102,7 @@ struct SourceEditor: NSViewRepresentable {
             ruler.clipsToBounds = true
             ruler.reservedThicknessForMarkers = 0
             ruler.reservedThicknessForAccessoryView = 0
-            ruler.ruleThickness = 42
+            ruler.ruleThickness = 59
             scroll.verticalRulerView = ruler
             scroll.hasVerticalRuler = true
             scroll.rulersVisible = true
@@ -112,6 +119,7 @@ struct SourceEditor: NSViewRepresentable {
             view?.delegate = nil
             view?.navigationBridge = nil
             view?.refreshFigureRows()
+            view?.refreshDiagnostics()
         }
 
         func update(_ next: SourceEditor, initial: Bool = false) {
@@ -149,6 +157,7 @@ struct SourceEditor: NSViewRepresentable {
                 view.refreshSyntax(around: nil)
             } else if newBridge {
                 view.refreshFigureRows()
+                view.refreshDiagnostics()
             }
             let valid = next.selection.isValid(in: next.text)
             let range = valid ? next.selection : NSRange(location: 0, length: 0)

@@ -138,6 +138,7 @@ extension Studio {
     }
 
     private func projectDidChange() {
+        beginSourceChange()
         navigationJob?.cancel()
         revision = UUID()
         changeJob?.cancel()

@@ -24,7 +24,8 @@ class EditorFigureRuler: NSRulerView {
     }
 
     @objc private func viewportChanged() {
-        if !figureRows.isEmpty { needsLayout = true }
+        let editor = scrollView?.documentView as? EditorTextView
+        if !figureRows.isEmpty || editor?.navigationBridge?.diagnosticMarks.isEmpty == false { needsLayout = true }
     }
 
     override func layout() {

@@ -103,7 +103,7 @@ Place the cursor inside the target `\includegraphics` command. Select **Link Sli
 
 ### Update a linked figure
 
-Select **Edit ▾ → Edit in PowerPoint** beside the source line. Keep the presentation open and **Live Compile** enabled. As the slide changes, ArcTeX reapplies the saved crop and updates the PDF preview when the visible figure changes. Edits outside the crop leave the preview in place. Use **Adjust Crop…** to change the visible area.
+Select **Edit ▾ → Edit in PowerPoint** beside the source line. Keep the presentation open and enable **Live Compile**. The default **Live** mode follows edits in PowerPoint. As the slide changes, ArcTeX reapplies the saved crop and updates the PDF preview when the visible figure changes. Edits outside the crop leave the preview in place. Use **Adjust Crop…** to change the visible area.
 
 <details>
 <summary>Demo · Adjust the crop after insertion</summary>
@@ -123,9 +123,20 @@ Open **PPT Links** and select the pause icon beside a figure. The manuscript kee
 
 </details>
 
-<img src="docs/images/links-en.png" width="420" alt="PowerPoint Links panel with refresh, edit, pause, unlink, and autosave controls">
+### Choose when figures update
 
-**Autosave applies to the entire linked presentation**, including changes to other slides. It is enabled by default. To disable it, open **PPT Links** in the status bar and turn off **Autosave linked PowerPoint presentations**.
+Open **PPT Links** in the status bar or **Document → PowerPoint Sync Mode**. ArcTeX remembers the selected mode.
+
+| Mode | When ArcTeX refreshes the figure |
+| --- | --- |
+| **Live** | While editing in PowerPoint. Closely spaced edits are grouped. PowerPoint may briefly show its PDF export window. |
+| **On Save** | After PowerPoint saves the presentation, including AutoSave. ArcTeX suspends its own presentation autosave in this mode. |
+| **On Return** | When you return to ArcTeX. Leave the presentation open to combine a series of changes into one update. |
+| **Manual** | When you select **Refresh Now**. Presentation autosave is controlled separately. |
+
+<img src="docs/images/links-en.png" width="420" alt="PowerPoint Links with Live, On Save, On Return and Manual update modes">
+
+**Autosave applies to the entire linked presentation**, including changes to other slides. It is enabled by default and resumes its previous setting when you leave **On Save**. To disable it, open **PPT Links** in the status bar and turn off **Autosave linked PowerPoint presentations**.
 
 Slide links are stored locally. Unlinking a figure keeps its latest PDF in the project. Coauthors can compile the paper from the LaTeX sources and figure PDFs without the original presentation.
 
@@ -134,8 +145,16 @@ Slide links are stored locally. Unlinking a figure keeps its latest PDF in the p
 **Live Compile** starts a build after a brief pause in typing. ArcTeX reuses cached images and cross-reference data to reduce repeated work. For supported edits, the revised paragraph appears at its original position before the full build finishes. The completed PDF determines pagination, figure placement, and reference numbering.
 
 - Double-click text in either pane to locate the corresponding passage in the other.
-- Press **⇧⌘Return** for a full compile before submission. If a build fails, the last successful PDF remains visible. Select **View Log** to inspect the error.
+- Press **⇧⌘Return** for a full compile before submission. If a build fails, the last successful PDF remains visible. The diagnostics panel opens automatically.
 - Press **⇧⌘E** to export the last successful build. ArcTeX also saves the preview beside the main source file. If an unrelated `main.pdf` already exists, ArcTeX uses a separate name such as `main-ArcTeX.pdf`.
+
+### Build diagnostics and fixes
+
+Press **⇧⌘D** to review errors, warnings, the compiler log, and up to ten recent failed builds. Select a file and line number to jump to the highlighted source. For common errors, **Preview Fix** shows a local correction before you apply it.
+
+<img src="docs/images/diagnostics-en.png" width="590" alt="A local diagnostic identifies a mismatched figure environment in sections/optics.tex and offers a preview of the correction">
+
+In this example, line 4 opens `\begin{figure}` and line 9 closes `\end{figure*}`. Review the proposed change to `\end{figure}` and confirm it. ArcTeX verifies that the source still matches the diagnostic before making the edit.
 
 ## Optional integrations
 
@@ -152,7 +171,16 @@ Select a file name to compare versions. In Git mode, choose **Upload**, **Downlo
 
 ### AI-assisted editing
 
-Install and sign in to Codex CLI (`codex`), Claude Code (`claude`), or Gemini CLI (`gemini`). ArcTeX detects these tools in common Homebrew and user installation directories.
+Open **ArcTeX → AI Settings…** (**⌘,**) to select Codex CLI, Claude Code, or Gemini CLI. Use **Browse…** to locate the executable or **Find & Test** to check a detected installation. **Test Connection** sends a fixed test message without manuscript text. Provider charges may apply.
+
+ArcTeX can use a supported local Codex sign-in through the CLI with read-only access. To sign in separately, turn off **Use existing Codex login** and select **Sign In**. ArcTeX saves the CLI path and model locally. An API key entered here lasts only for the current session.
+
+<details>
+<summary>AI connection settings</summary>
+
+<img src="docs/images/ai-settings-en.png" width="640" alt="AI Settings showing the provider, CLI, model, session key and optional automatic diagnostics">
+
+</details>
 
 1. Select a passage and press **⌘K**. With no selection, ArcTeX inserts the accepted response at the cursor.
 2. Choose a provider, enter the editing instruction, and press Return.
@@ -161,6 +189,14 @@ Install and sign in to Codex CLI (`codex`), Claude Code (`claude`), or Gemini CL
 <img src="docs/images/assistant-en.png" width="620" alt="AI editing panel showing a sample sentence revision with Discard and Apply Suggestion controls">
 
 ArcTeX sends the instruction and selected text to the chosen command-line tool. The provider may process this content remotely. Account usage limits apply.
+
+### Review the context sent for AI diagnostics
+
+AI diagnostics are optional. Select **Review AI Context** on an error card to inspect the project-relative paths and source excerpts. A request can include the error, line number, affected source line, up to three lines on either side, the opening line of the enclosing environment, and up to 14 related paths. Figures and bibliography files are referenced by name. Their contents are excluded.
+
+<img src="docs/images/context-en.png" width="512" alt="The context preview lists the main document, affected source file, related figure and selected lines">
+
+**Automatic AI diagnostics for this project** is off by default. When enabled, the first eligible error can be sent automatically to the selected provider. Keep it off to review each request before sending. Filtering covers common secrets and local paths, but manuscript text can still contain confidential information. Applying a suggested edit always requires confirmation.
 
 ## Keyboard shortcuts
 
@@ -172,6 +208,8 @@ ArcTeX sends the instruction and selected text to the chosen command-line tool. 
 | Insert the current PowerPoint slide | ⇧⌘P |
 | Insert an image or presentation from disk | ⇧⌘I |
 | Open AI Edit | ⌘K |
+| Open AI Settings | ⌘, |
+| View diagnostics and build history | ⇧⌘D |
 | Open Overleaf Sync | ⇧⌘O |
 | Compile / Run a full compile | ⌘Return / ⇧⌘Return |
 | Export PDF | ⇧⌘E |

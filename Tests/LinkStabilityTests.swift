@@ -37,6 +37,7 @@ import SwiftUI
     guard let reader = studio.preview.pdfView, let pdf = studio.pdf else { throw UserIssue("未生成 PDF") }
     let revision = studio.revision
     let probe = StableDeck(slide:slide,page:initial)
+    monitor.setUpdatePolicy(.live)
     monitor.activity = { probe.events }
     monitor.probe = { _ in probe.dirty }
     monitor.fetch = { try probe.export($0) }

@@ -3,7 +3,8 @@ import SwiftUI
 import PDFKit
 
 struct EditorServices {
-    var propose: (AIProvider, String, String, @escaping @Sendable (String) -> Void) async throws -> String = AIWriter.propose
+    var propose: ((AIProvider, String, String, @escaping @Sendable (String) -> Void) async throws -> String)?
+    var diagnose: (AIInvocation, String) async throws -> String = AIWriter.diagnose
     var loadDeck: (URL) async throws -> DeckSnapshot = DeckBridge.load
     var focusSlide: (SlideLink) async throws -> Void = DeckBridge.focus
     var slides: () async throws -> [SlideWindow] = Slides.list
@@ -50,11 +51,18 @@ extension Studio {
         let propose = services.propose
         aiJob = Task { [weak self] in
             do {
-                let value = try await propose(service, input, edit.selected) { [weak self] suggestion in
+                let update: @Sendable (String) -> Void = { [weak self] suggestion in
                     Task { @MainActor in
                         guard let self, id == self.aiID, self.generating else { return }
                         self.suggestion = suggestion
                     }
+                }
+                let value: String
+                if let propose {
+                    value = try await propose(service,input,edit.selected,update)
+                } else {
+                    guard let connection = try await self?.connections.authorizedInvocation(service) else { return }
+                    value = try await AIWriter.propose(using:connection,instruction:input,selection:edit.selected,onUpdate:update)
                 }
                 guard let self, id == self.aiID else { return }
                 self.suggestion = value

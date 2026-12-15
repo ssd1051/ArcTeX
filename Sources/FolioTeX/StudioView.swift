@@ -12,6 +12,9 @@ struct StudioView: View {
             topBar
             Hairline()
             GeometryReader { proxy in panes(proxy.size.width) }
+            if !studio.showPDF && studio.showLog {
+                DiagnosticsPanel(studio:studio).frame(height:280)
+            }
             Hairline()
             StatusBar(studio: studio)
         }
@@ -20,6 +23,9 @@ struct StudioView: View {
         .frame(minWidth: 930, minHeight: 570)
         .ignoresSafeArea()
         .environment(\.locale, Locale(identifier: InterfaceLanguage.current.rawValue))
+        .sheet(isPresented: $studio.showAISettings) {
+            AISettingsSheet(studio: studio, connections: studio.connections)
+        }
         .sheet(isPresented: $studio.showCloud) { CloudPanel(studio: studio, session: studio.cloud) }
         .alert("ArcTeX", isPresented: Binding(get: { studio.problem != nil },
                                               set: { if !$0 { studio.problem = nil } })) {
@@ -40,8 +46,18 @@ struct StudioView: View {
             }
             SourcePane(studio: studio).frame(width: code)
             if studio.showPDF {
-                PreviewPane(studio: studio, bridge: studio.preview)
-                    .frame(maxWidth: .infinity).transition(.move(edge: .trailing).combined(with: .opacity))
+                GeometryReader { space in
+                    VStack(spacing:0) {
+                        if !studio.showLog || studio.pdf != nil {
+                            PreviewPane(studio:studio,bridge:studio.preview)
+                                .frame(maxWidth:.infinity,maxHeight:.infinity)
+                        }
+                        if studio.showLog {
+                            DiagnosticsPanel(studio:studio)
+                                .frame(height:studio.pdf == nil ? space.size.height : min(510,max(295,space.size.height * 0.51)))
+                        }
+                    }.frame(width:space.size.width,height:space.size.height)
+                }.transition(.move(edge:.trailing).combined(with:.opacity))
             }
         }
         .overlay(alignment: .leading) {
@@ -75,6 +91,7 @@ struct StudioView: View {
                 .disabled(studio.importing)
             slideButton
             LinkButton(studio: studio, monitor: studio.monitor)
+            Tool("slider.horizontal.3", L("AI Settings  ⌘,", "AI 设置  ⌘,"), size: 25) { studio.showAISettings = true }
             Button { studio.toggleAI() } label: {
                 Label(L("AI Edit", "AI 编辑"), systemImage: "sparkles")
                     .font(.system(size: 13, weight: .semibold)).padding(.horizontal, 10).frame(height: 31)

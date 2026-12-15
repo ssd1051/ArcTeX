@@ -241,8 +241,8 @@ struct PreviewPane: View {
                     Text(studio.buildError ? L("Compile failed", "编译失败") : L("Preview out of date", "预览尚未更新"))
                     if studio.pdf != nil { Text(L("· Last successful PDF", "· 上次成功版本")) }
                     Spacer()
-                    Button(studio.buildError ? L("View Log", "查看日志") : L("Compile", "编译")) {
-                        if studio.buildError { studio.showLog = true } else { studio.compile() }
+                    Button(studio.buildError ? (studio.showLog ? L("Hide Diagnostics", "收起诊断") : L("View Diagnostics", "查看诊断")) : L("Compile", "编译")) {
+                        if studio.buildError { studio.toggleDiagnostics() } else { studio.compile() }
                     }
                 }.font(.caption).padding(10).background(Color.orange.opacity(0.13))
             }
@@ -257,7 +257,7 @@ struct PreviewPane: View {
                         Text(L("Compiling… The first run may download TeX packages.", "正在编译，首次使用可能需要下载宏包"))
                     } else {
                         Image(systemName: "doc.text.magnifyingglass").font(.title)
-                        Text(studio.buildError ? L("Check the compile log", "请检查编译日志") : L("Your PDF will appear here after compilation", "编译后在这里查看 PDF"))
+                        Text(studio.buildError ? L("See build diagnostics", "请查看编译诊断") : L("Your PDF will appear here after compilation", "编译后在这里查看 PDF"))
                         Button(L("Compile Document", "编译文稿")) { studio.compile() }
                     }
                 }.font(.callout).foregroundStyle(Color.muted).frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -70,6 +70,7 @@ func runLinkIntegrationTests() async throws {
         try check(request.map(\.slideID) == [252], "使用固定 ID")
         return [link.slide: next]
     }
+    monitor.setUpdatePolicy(.live)
     monitor.isPowerPointActive = { true }
     monitor.beginAutomaticUpdates()
     try await waitUntil { monitor.links.first?.checksum != link.checksum && !studio.compiling && !studio.previewStale }

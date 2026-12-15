@@ -106,12 +106,32 @@ private func drawView<V: View>(_ view: V) throws {
 private func testMenus() throws {
     let original = NSApp.mainMenu
     defer { NSApp.mainMenu = original }
-    let delegate = FolioDelegate()
+    let menuStudio = Studio(remember: false)
+    let delegate = FolioDelegate(studio: menuStudio)
     delegate.configureMenu()
     let commands = NSApp.mainMenu?.items.flatMap { $0.submenu?.items ?? [] } ?? []
     for title in ["About ArcTeX", "Hide ArcTeX", "Quit ArcTeX"] {
         try check(commands.contains { $0.title == title }, "应用菜单名称 " + title)
     }
+    guard let policies = commands.first(where: { $0.title == "PowerPoint Sync Mode" })?.submenu else {
+        throw CheckFailure(message: "Missing PowerPoint sync controls")
+    }
+    try check(policies.items.count == 4 && menuStudio.monitor.updatePolicy == .live, "Four modes, live by default")
+    for (index, policy) in SlideUpdatePolicy.allCases.enumerated() {
+        policies.performActionForItem(at: index)
+        policies.delegate?.menuNeedsUpdate?(policies)
+        try check(menuStudio.monitor.updatePolicy == policy && policies.items[index].state == .on, "Select " + policy.title)
+    }
+    try check(!menuStudio.autoDiagnose, "Automatic analysis needs per-project consent")
+    for (name, key) in [("AI Settings…", ","), ("Build Diagnostics & History", "d")] {
+        guard let item = commands.first(where: { $0.title == name }), let menu = item.menu else {
+            throw CheckFailure(message: "Missing menu item " + name)
+        }
+        let flags: NSEvent.ModifierFlags = key == "," ? [.command] : [.command, .shift]
+        try check(item.keyEquivalent == key && item.keyEquivalentModifierMask == flags, "Shortcut for " + name)
+        menu.performActionForItem(at: menu.index(of: item))
+    }
+    try check(menuStudio.showAISettings && menuStudio.showLog, "Settings and diagnostics commands open their panels")
     let controlled = commands.filter { $0.target === delegate }
     try check(controlled.count >= 12, "文稿菜单和快捷键")
     for item in controlled {

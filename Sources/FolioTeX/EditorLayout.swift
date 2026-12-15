@@ -144,10 +144,11 @@ final class EditorTextView: EditorFileDropView {
 
     func refreshSyntax(around edit: NSRange?) {
         lines = EditorLines(string)
+        if navigationBridge?.diagnosticMarks.isEmpty == false { refreshDiagnostics() }
         refreshFigureRows()
         if let layoutManager { EditorInk.paint(string, layout: layoutManager, around: edit) }
         let digits = CGFloat(max(3, String(lines.starts.count).count))
-        let thickness = max(40, 18 + digits * (font?.pointSize ?? 14) * 0.52)
+        let thickness = max(59, ceil(22 + digits * (font?.pointSize ?? 14) * 0.64))
         if let ruler = enclosingScrollView?.verticalRulerView, ruler.ruleThickness != thickness {
             ruler.ruleThickness = thickness
         }
@@ -172,12 +173,18 @@ final class EditorTextView: EditorFileDropView {
 
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
+        let highlights = diagnosticBackgrounds(in: rect)
+        if !highlights.isEmpty {
+            Self.errorInk.withAlphaComponent(0.085).setFill()
+            for highlight in highlights { highlight.fill() }
+        }
         let range = selectedRange()
         if let offset = fileDropOffset, let row = fragment(at: offset), row.intersects(rect) {
             EditorInk.command.withAlphaComponent(0.12).setFill()
             NSRect(x: 0, y: row.minY, width: bounds.width, height: row.height).fill()
         }
-        guard range.length == 0, let row = fragment(at: range.location), row.intersects(rect) else { return }
+        guard range.length == 0, navigationBridge?.diagnosticMarks[lines.index(at: range.location) + 1] == nil,
+              let row = fragment(at: range.location), row.intersects(rect) else { return }
         EditorInk.command.withAlphaComponent(0.052).setFill()
         NSRect(x: 0, y: row.minY, width: bounds.width, height: row.height).fill()
     }
@@ -185,6 +192,11 @@ final class EditorTextView: EditorFileDropView {
 
 @MainActor
 final class EditorRuler: EditorFigureRuler {
+    override func layout() {
+        super.layout()
+        layoutDiagnostics()
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         EditorInk.paper.setFill()
         // On newer AppKit versions the invalidated region can extend outside
@@ -203,9 +215,10 @@ final class EditorRuler: EditorFigureRuler {
             guard let rect = editor.fragment(at: editor.lines.starts[line]) else { continue }
             let row = convert(rect, from: editor)
             let label = String(line + 1) as NSString
+            let failed = editor.navigationBridge?.diagnosticMarks[line + 1] != nil
             let style: [NSAttributedString.Key: Any] = [
-                .font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: line == current ? .semibold : .regular),
-                .foregroundColor: line == current ? EditorInk.command : EditorInk.number
+                .font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: failed || line == current ? .semibold : .regular),
+                .foregroundColor: failed ? EditorTextView.errorInk : (line == current ? EditorInk.command : EditorInk.number)
             ]
             let extent = label.size(withAttributes: style)
             let origin = NSPoint(x: bounds.width - extent.width - 4, y: row.midY - extent.height / 2 - 1)

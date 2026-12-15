@@ -2,6 +2,9 @@
 set -euo pipefail
 source "$(dirname "$0")/Tools/external.sh"
 cd "$project_root"
+# Login and model tests use isolated CLI fixtures. Ignore service credentials from the calling shell.
+unset CODEX_HOME CODEX_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN
+unset GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_CLOUD_PROJECT CLAUDE_CONFIG_DIR GEMINI_CLI_HOME
 Tests/Branding.sh
 Tools/compiler.sh -whole-module-optimization -Onone -warnings-as-errors -D CHECK -profile-generate -profile-coverage-mapping \
     Sources/*/*.swift Tests/*.swift Tests/FolioCoreTests/*.swift -o Build/FolioTests

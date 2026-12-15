@@ -23,7 +23,7 @@ enum ArcTeXApplication {
 #endif
 
 @MainActor
-final class FolioDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class FolioDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     private let studio: Studio
     private let languagePreferences: AppPreferences
     private var window: NSWindow?
@@ -45,7 +45,11 @@ final class FolioDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         configureMenu()
         // Invalidate the labels in place. Recreating the host would discard editor undo history.
         studio.objectWillChange.send()
-        (studio.editor.textView as? EditorTextView)?.refreshFigureRows()
+        studio.refreshErrorMarks()
+        if let editor = studio.editor.textView as? EditorTextView {
+            editor.refreshFigureRows()
+            editor.refreshDiagnostics()
+        }
     }
 
     private func addLanguageMenu(to app: NSMenu) {
@@ -138,6 +142,7 @@ final class FolioDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationDidBecomeActive(_ notification: Notification) {
         guard studio.main.path != "/" else { return }
         studio.refresh()
+        studio.monitor.editorActivated()
         guard !studio.dirty, let content = try? Workspace.read(studio.file),
               !content.utf8.elementsEqual(studio.baseline.utf8) else { return }
         studio.attempt { try studio.reload(); studio.inform(L("Reloaded external changes", "已载入外部修改")) }
@@ -148,6 +153,7 @@ final class FolioDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let app = submenu("ArcTeX", bar)
         item(app, L("About ArcTeX", "关于 ArcTeX"), "", "orderFrontStandardAboutPanel:")
         app.addItem(.separator())
+        item(app, L("AI Settings…", "AI 设置…"), ",", "configureAI:", mine: true)
         addLanguageMenu(to: app)
         app.addItem(.separator())
         item(app, L("Hide ArcTeX", "隐藏 ArcTeX"), "h", "hide:")
@@ -175,9 +181,11 @@ final class FolioDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         item(paper, L("Compile Now", "立即编译"), "\r", "compilePaper:", mine: true)
         item(paper, L("Full Compile", "完整编译一次"), "\r", "fullCompile:", mine: true)
         paper.items.last?.keyEquivalentModifierMask = [.command, .shift]
+        item(paper, L("Build Diagnostics & History", "编译诊断与历史"), "D", "diagnostics:", mine: true)
         item(paper, L("AI Edit", "AI 编辑"), "k", "showAssistant:", mine: true)
         item(paper, L("Insert or Replace Current PowerPoint Slide", "插入或替换 PowerPoint 当前页"), "P", "insertSlide:", mine: true)
         item(paper, L("Link Figure to PowerPoint…", "将插图链接至 PowerPoint…"), "L", "linkSlide:", mine: true)
+        addSyncMenu(to: paper)
         item(paper, L("Insert Image or PowerPoint File…", "从文件插入图片或 PowerPoint…"), "I", "insertAsset:", mine: true)
         item(paper, L("Choose Page from PDF…", "从 PDF 选页…"), "", "insertPDF:", mine: true)
         item(paper, L("Refresh Files", "刷新文件列表"), "r", "refreshFiles:", mine: true)
@@ -187,6 +195,32 @@ final class FolioDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         item(view, L("Minimize", "最小化"), "m", "performMiniaturize:")
         item(view, L("Zoom", "缩放窗口"), "", "performZoom:")
         NSApp.mainMenu = bar
+    }
+
+    private func addSyncMenu(to paper: NSMenu) {
+        let modes = submenu(L("PowerPoint Sync Mode", "PPT 同步方式"), paper)
+        modes.delegate = self
+        for policy in SlideUpdatePolicy.allCases {
+            let entry = modes.addItem(withTitle: policy.title, action: #selector(selectSlidePolicy(_:)), keyEquivalent: "")
+            entry.representedObject = policy.rawValue
+            entry.target = self
+            entry.toolTip = policy.hint
+        }
+        menuNeedsUpdate(modes)
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let value = studio.monitor.updatePolicy.rawValue
+        for item in menu.items {
+            guard let raw = item.representedObject as? String else { continue }
+            item.state = raw == value ? .on : .off
+        }
+    }
+
+    @objc private func selectSlidePolicy(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let policy = SlideUpdatePolicy(rawValue: raw) else { return }
+        studio.monitor.setUpdatePolicy(policy)
+        if let menu = sender.menu { menuNeedsUpdate(menu) }
     }
 
     private func submenu(_ name: String, _ parent: NSMenu) -> NSMenu {
@@ -211,6 +245,8 @@ final class FolioDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func findInSource(_ sender: Any) { studio.editor.find() }
     @objc private func compilePaper(_ sender: Any) { studio.compile() }
     @objc private func fullCompile(_ sender: Any) { studio.compile(full: true) }
+    @objc private func configureAI(_ sender: Any) { studio.showAISettings = true }
+    @objc private func diagnostics(_ sender: Any) { studio.toggleDiagnostics() }
     @objc private func showAssistant(_ sender: Any) { studio.toggleAI() }
     @objc private func insertSlide(_ sender: Any) { studio.chooseSlide(quick: true) }
     @objc private func linkSlide(_ sender: Any) { studio.chooseSlide(quick: false, linking: true) }

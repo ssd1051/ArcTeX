@@ -17,6 +17,7 @@ func runQuietSyncTests() async throws {
     try studio.openMain(source, live: false, editOnly: false)
     defer { studio.stop() }
     let monitor = studio.monitor
+    monitor.setUpdatePolicy(.live)
     try monitor.add(path: path, slide: slide, bytes: image, replacing: nil)
     var edited = false
     var activity = 0.0
