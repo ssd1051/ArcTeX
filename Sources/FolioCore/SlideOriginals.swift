@@ -72,7 +72,8 @@ struct SlideOriginals: Sendable {
     }
 
     private func key(_ link: FigureLink) -> String {
-        let identity = project + "\0" + link.path.precomposedStringWithCanonicalMapping
+        // A sidebar rename must preserve the original slide for offline cropping.
+        let identity = project + "\0" + link.originalKey.precomposedStringWithCanonicalMapping
         return SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined() + ".slide"
     }
 

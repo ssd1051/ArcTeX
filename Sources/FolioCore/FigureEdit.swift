@@ -87,6 +87,12 @@ enum FigureEdit {
                            isReplacement: selection.length != 0)
     }
 
+    // Share the balanced-group parser so rename patches use the same UTF-16
+    // coordinates as interactive figure edits.
+    static func argument(_ input: [UInt16], at index: inout Int, optional: Bool) -> Range<Int>? {
+        FigureSource.group(input, at: &index, optional: optional)
+    }
+
     static func needsGraphics(_ text: String) -> Bool { !FigureSource(text).hasGraphics }
 
     static func addingGraphics(to text: String) throws -> String {
@@ -204,7 +210,7 @@ private struct FigureSource {
         return result
     }
 
-    private static func group(_ input: [UInt16], at index: inout Int, optional: Bool) -> Range<Int>? {
+    fileprivate static func group(_ input: [UInt16], at index: inout Int, optional: Bool) -> Range<Int>? {
         while index < input.count, isSpace(input[index]) { index += 1 }
         guard index < input.count, input[index] == (optional ? 91 : 123) else { return nil }
         let start = index + 1

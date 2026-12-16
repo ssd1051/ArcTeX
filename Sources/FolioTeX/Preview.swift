@@ -23,17 +23,27 @@ final class PreviewBridge: ObservableObject {
         reader?.showSourceLocation(page: page, rect: rect, word: word)
     }
 
-    func zoom(_ factor: CGFloat) {
+    func zoom(_ factor: CGFloat, at point: CGPoint? = nil) {
         guard let reader, factor.isFinite, factor > 0 else { return }
-        reader.autoScales = false
-        reader.scaleFactor = min(8, max(0.1, reader.scaleFactor * factor))
+        (reader.window as? ZoomWorkspaceWindow)?.prefer(.preview)
+        let next = min(max(8,reader.scaleFactor),max(min(0.01,reader.scaleFactor),reader.scaleFactor * factor))
+        guard next != reader.scaleFactor else { return }
+        reader.preservingZoomAnchor(point) {
+            reader.autoScales = false
+            reader.updateScaleLimits()
+            reader.scaleFactor = next
+        }
         reader.synchronize()
     }
 
     func fit() {
         guard let reader else { return }
-        reader.adjustMargins()
-        reader.autoScales = true
+        (reader.window as? ZoomWorkspaceWindow)?.prefer(.preview)
+        reader.preservingZoomAnchor(nil) {
+            reader.adjustMargins()
+            reader.autoScales = true
+            reader.updateScaleLimits()
+        }
         reader.synchronize()
     }
 
@@ -113,7 +123,7 @@ final class PaperReader: PDFView {
                 ? NSColor(srgbRed: 0.087, green: 0.093, blue: 0.116, alpha: 1)
                 : NSColor(srgbRed: 0.929, green: 0.937, blue: 0.961, alpha: 1)
         }
-        minScaleFactor = 0.1
+        minScaleFactor = 0.01
         maxScaleFactor = 8
         autoScales = true
         attach(bridge)
@@ -164,7 +174,22 @@ final class PaperReader: PDFView {
     override func setFrameSize(_ size: NSSize) {
         guard frame.size != size else { return }
         super.setFrameSize(size)
-        if autoScales { adjustMargins() }
+        if autoScales { adjustMargins(); updateScaleLimits() }
+    }
+
+    // PDFKit resets its scale limits when attaching a new document or
+    // re-enabling autoScales. Wide figures need to fit below its 10% default.
+    func updateScaleLimits() {
+        guard document != nil else { return }
+        let fit = scaleFactorForSizeToFit
+        let fitting = autoScales
+        guard !fitting || (fit.isFinite && fit > 0 && fit < 0.1) else { return }
+        if minScaleFactor > 0.01 { minScaleFactor = 0.01 }
+        if maxScaleFactor < 8 { maxScaleFactor = 8 }
+        if fitting {
+            if scaleFactor > fit + 0.001 { scaleFactor = fit }
+            if !autoScales { autoScales = true }
+        }
     }
 
     // PDFKit expresses the gap in page points. Compensate for the current
@@ -191,6 +216,7 @@ final class PaperReader: PDFView {
             context.allowsImplicitAnimation = false
             document = next
             adjustMargins()
+            updateScaleLimits()
             reading?.restore(self, in: next)
             layoutSubtreeIfNeeded()
             if reading != nil { readingCover = ReadingCover.install(on: self) }

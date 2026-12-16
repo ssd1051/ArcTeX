@@ -47,7 +47,8 @@ func runLanguageTests() async throws {
         try check(InterfaceLanguage.saved(in: AppPreferences(file: settings)) == language, "Language survives relaunch")
         let commands = NSApp.mainMenu?.items.flatMap { $0.submenu?.items ?? [] } ?? []
         for name in [L("AI Settings…", "AI 设置…"), L("Build Diagnostics & History", "编译诊断与历史"),
-                     L("PowerPoint Sync Mode", "PPT 同步方式")] {
+                     L("PowerPoint Sync Mode", "PPT 同步方式"), L("Zoom In", "放大当前区域"),
+                     L("Zoom Out", "缩小当前区域"), L("Reset Zoom", "恢复默认字号或适宽")] {
             try check(commands.contains { $0.title == name }, "Missing translated command \(name)")
         }
         try check(L("One", "一") == (language == .chinese ? "一" : "One"), "Language applies to messages")

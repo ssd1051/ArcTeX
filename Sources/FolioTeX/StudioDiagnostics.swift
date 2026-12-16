@@ -16,6 +16,7 @@ import CryptoKit
             guard let self, let match = self.diagnostics.first(where: {
                 $0.file == self.file && $0.line == line && $0.severity == .error
             }) else { return }
+            self.closeAssetPreview()
             self.showLog = true
             self.focusedDiagnostic = match.id
             self.goToDiagnostic(match)
@@ -48,7 +49,10 @@ import CryptoKit
     }
 
     func toggleDiagnostics() {
-        showLog.toggle()
+        if assetPreview != nil {
+            closeAssetPreview()
+            showLog = true
+        } else { showLog.toggle() }
         if showLog { focusedDiagnostic = nil }
     }
 

@@ -57,6 +57,14 @@ struct StudioView: View {
                                 .frame(height:studio.pdf == nil ? space.size.height : min(510,max(295,space.size.height * 0.51)))
                         }
                     }.frame(width:space.size.width,height:space.size.height)
+                        .opacity(studio.assetPreview == nil ? 1 : 0)
+                        .allowsHitTesting(studio.assetPreview == nil)
+                        .accessibilityHidden(studio.assetPreview != nil)
+                        .overlay {
+                            if let asset = studio.assetPreview {
+                                AssetPreviewPane(studio:studio,bridge:studio.assetBridge,asset:asset)
+                            }
+                        }
                 }.transition(.move(edge:.trailing).combined(with:.opacity))
             }
         }

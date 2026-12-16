@@ -140,6 +140,24 @@ Open **PPT Links** in the status bar or **Document → PowerPoint Sync Mode**. A
 
 Slide links are stored locally. Unlinking a figure keeps its latest PDF in the project. Coauthors can compile the paper from the LaTeX sources and figure PDFs without the original presentation.
 
+## Preview and rename figures
+
+Select a PDF or image in **Files** to inspect it beside the source. The editor stays active, so you can revise a caption while viewing the figure. Click **Paper** to return to the manuscript at the same page and zoom level. ArcTeX supports multipage PDFs, PNG, JPEG, static SVG, and EPS files with a supported embedded preview.
+
+![The sidebar and LaTeX source show the renamed dispersion.pdf while the right pane displays the linked prism diagram](docs/images/file-preview-en.png)
+
+### Rename a PDF and update its references
+
+Hover over a PDF and select the pencil icon, or right-click and choose **Rename…**. Enter a name such as `dispersion.pdf` and press Return. ArcTeX updates direct references it can resolve in `.tex` and `.ltx` files and keeps the PowerPoint link, crop, and sync state. Check paths assembled by macros or ambiguous search paths manually.
+
+**Renaming works in one direction.** Editing a path in `\includegraphics` changes only the source. It leaves the file name and its PowerPoint link intact. To reverse a sidebar rename, rename the file again. The editor’s Undo command applies to text edits.
+
+Right-click a file or folder for **Copy Relative Path** or **Copy Absolute Path**. For a paper shared with coauthors, use a project-relative reference such as `figures/dispersion.pdf`. An absolute path includes the location on your Mac.
+
+### Zoom each pane independently
+
+Hold **⌘** and scroll with the mouse wheel or two fingers over the pane to adjust. In the editor this changes the font size. Over a PDF or image it changes the preview scale. Keyboard shortcuts apply to the last active pane.
+
 ## Fast compilation and live PDF preview
 
 **Live Compile** starts a build after a brief pause in typing. ArcTeX reuses cached images and cross-reference data to reduce repeated work. For supported edits, the revised paragraph appears at its original position before the full build finishes. The completed PDF determines pagination, figure placement, and reference numbering.
@@ -205,6 +223,8 @@ AI diagnostics are optional. Select **Review AI Context** on an error card to in
 | Create a project / Open a project | ⌘N / ⌘O |
 | Toggle the file list / PDF preview | ⌘1 / ⌘2 |
 | Find and replace | ⌘F |
+| Zoom in / out in the active pane | ⌘+ / ⌘− |
+| Reset the editor font size or fit the preview to its width | ⌘0 |
 | Insert the current PowerPoint slide | ⇧⌘P |
 | Insert an image or presentation from disk | ⇧⌘I |
 | Open AI Edit | ⌘K |

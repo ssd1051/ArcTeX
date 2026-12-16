@@ -4,6 +4,7 @@ struct Sidebar: View {
     @ObservedObject var studio: Studio
     @ObservedObject private var monitor: LinkMonitor
     @State private var hoverURL: URL?
+    @State private var renamingPDF: URL?
     @State private var outlineOpen = true
 
     init(studio: Studio) {
@@ -36,7 +37,11 @@ struct Sidebar: View {
             ScrollView {
                 LazyVStack(spacing: 3) {
                     ForEach(studio.items) { item in
-                        fileRow(item)
+                        if item.url == renamingPDF {
+                            PDFNameField(studio:studio,item:item) {
+                                if renamingPDF == item.url { renamingPDF = nil }
+                            }
+                        } else { fileRow(item) }
                     }
                 }.padding(.horizontal, 8).padding(.vertical, 4)
             }.scrollIndicators(.hidden)
@@ -71,6 +76,7 @@ struct Sidebar: View {
                 }.frame(height: min(194, max(60, CGFloat(studio.headings.count) * 29 + 15)))
             }
         }.background(Color.rail)
+            .onChange(of:studio.main) { _, _ in renamingPDF = nil }
     }
 
     private func caption(_ name: String) -> some View {
@@ -78,12 +84,17 @@ struct Sidebar: View {
     }
 
     private func fileRow(_ item: ProjectItem) -> some View {
-        let selected = studio.file == item.url
+        let selected = (studio.assetPreview?.url ?? studio.file) == item.url
+        let isPDF = !item.folder && item.url.pathExtension.lowercased() == "pdf"
         let open = !studio.collapsed.contains(item.url)
         let link = item.folder ? nil : monitor.links.first { studio.root.appendingPathComponent($0.path) == item.url }
-        let editing = link != nil && hoverURL == item.url
+        let editing = (link != nil || isPDF) && hoverURL == item.url
         return HStack(spacing: 1) {
             fileButton(item, selected: selected, open: open, link: link)
+            if editing && isPDF {
+                Tool("pencil", L("Rename PDF and update LaTeX references", "重命名 PDF 并更新 LaTeX 引用"), size: 22) { renamingPDF = item.url }
+                    .disabled(studio.importing || studio.openingFigure != nil)
+            }
             if let link, editing {
                 Button { studio.editFigure(path: link.path) } label: {
                     Text(L("Edit", "编辑")).font(.system(size: 11, weight: .semibold))
@@ -97,7 +108,7 @@ struct Sidebar: View {
             }
         }.contentShape(Rectangle())
             .onHover { inside in
-                if inside, link != nil { hoverURL = item.url }
+                if inside, link != nil || isPDF { hoverURL = item.url }
                 else if hoverURL == item.url { hoverURL = nil }
             }.animation(.easeOut(duration: 0.11), value: editing)
     }
@@ -120,7 +131,7 @@ struct Sidebar: View {
                 }
             }.padding(.leading, 5 + CGFloat(item.depth) * 12).padding(.trailing, 8).frame(height: 31)
         }.buttonStyle(SoftButton(tone: .ink, selected: selected, rounded: 7))
-            .help(item.url.path)
+            .help(SidebarPath.relative(item.url, to: studio.root) ?? item.url.lastPathComponent)
             .contextMenu { itemActions(item, link: link) }
     }
 
@@ -149,11 +160,17 @@ struct Sidebar: View {
         }
         newItems(in: item.folder ? item.url : parent, prefix: item.folder ? L("", "在此") : L("", "同级"))
         Divider()
-        Button(L("Rename…", "重命名…"), systemImage: "pencil") { studio.promptName(.rename(item), in: parent) }
+        Button(L("Rename…", "重命名…"), systemImage: "pencil") {
+            if !item.folder && item.url.pathExtension.lowercased() == "pdf" { renamingPDF = item.url }
+            else { studio.promptName(.rename(item), in: parent) }
+        }
         Button(L("Duplicate", "制作副本"), systemImage: "plus.square.on.square") { studio.attempt { try studio.duplicateItem(item) } }
         Button(L("Move to Folder…", "移到文件夹…"), systemImage: "folder") { studio.promptMove(item) }.disabled(isMain)
         Divider()
         Button(L("Copy Relative Path", "复制相对路径"), systemImage: "doc.on.doc") { studio.copyItemPath(item) }
+        Button(L("Copy Absolute Path", "复制绝对路径"), systemImage: "doc.on.clipboard") {
+            studio.copyItemPath(item, format: .absolute)
+        }
         Button(L("Show in Finder", "在访达中显示"), systemImage: "magnifyingglass") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
         Button(L("Refresh Files", "刷新文件列表"), systemImage: "arrow.clockwise") { studio.refresh() }
         Divider()
@@ -185,9 +202,9 @@ struct SourcePane: View {
                     .disabled(studio.importing || studio.slideQuerying)
                 Tool("magnifyingglass", L("Find and Replace  ⌘F", "查找和替换  ⌘F")) { studio.editor.find() }
                 Menu {
-                    Button(L("Increase Font Size", "放大字号")) { studio.font = min(24, studio.font + 1) }
-                    Button(L("Decrease Font Size", "缩小字号")) { studio.font = max(10, studio.font - 1) }
-                    Button(L("Reset Font Size", "恢复默认字号")) { studio.font = 14 }
+                    Button(L("Increase Font Size    ⌘+", "放大字号    ⌘+")) { studio.zoomSource(.larger) }
+                    Button(L("Decrease Font Size    ⌘−", "缩小字号    ⌘−")) { studio.zoomSource(.smaller) }
+                    Button(L("Reset Font Size    ⌘0", "恢复默认字号    ⌘0")) { studio.zoomSource(.reset) }
                     Divider()
                     Button(L("Save a Copy…", "另存副本…")) { studio.saveCopy() }
                     Button(L("Reload from Disk", "从磁盘重新载入")) { studio.confirmReload() }
@@ -228,10 +245,10 @@ struct PreviewPane: View {
                 Tool("chevron.down", L("Next Page", "下一页"), size: 22) { bridge.step(1) }
                     .disabled(bridge.page >= studio.pdf?.pageCount ?? 0)
                 Hairline(vertical: true).frame(height: 16).padding(.horizontal, 6)
-                Tool("minus", L("Zoom Out", "缩小"), size: 23) { bridge.zoom(1/1.15) }
+                Tool("minus", L("Zoom Out  ⌘−", "缩小  ⌘−"), size: 23) { bridge.zoom(1/1.15) }
                 Button("\(bridge.percent)%") { bridge.fit() }.buttonStyle(SoftButton(tone: .ink))
-                    .monospacedDigit().frame(minWidth: 39).help(L("Fit Width", "适合宽度"))
-                Tool("plus", L("Zoom In", "放大"), size: 23) { bridge.zoom(1.15) }
+                    .monospacedDigit().frame(minWidth: 39).help(L("Fit Width  ⌘0", "适合宽度  ⌘0"))
+                Tool("plus", L("Zoom In  ⌘+", "放大  ⌘+"), size: 23) { bridge.zoom(1.15) }
                 Tool("arrow.left.and.right.square", L("Fit Width", "适合宽度")) { bridge.fit() }
             }.font(.system(size: 11.5)).lineLimit(1).frame(height: 41).padding(.horizontal, 13).background(Color.sheet)
             Hairline()
@@ -249,7 +266,7 @@ struct PreviewPane: View {
             if let document = studio.pdf {
                 PaperPreview(document: document, bridge: bridge, proof: studio.localPreview)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .help(L("Double-click PDF text to jump to its source", "双击 PDF 文字可打开对应的源文件并定位"))
+                    .help(L("Double-click PDF text to jump to its source. Hold ⌘ and scroll to zoom.", "双击 PDF 文字定位源码。按住 ⌘ 滚动可缩放。"))
             } else {
                 VStack(spacing: 12) {
                     if studio.compiling {

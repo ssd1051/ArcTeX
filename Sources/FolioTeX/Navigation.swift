@@ -10,6 +10,7 @@ extension Studio {
     }
 
     func jumpToPage(line: Int, word: String) {
+        closeAssetPreview()
         let hint = syncIndex?.destination(file: file, line: line)
         let wrapped = hint.map { anchor in
             syncIndex?.spots.contains { spot in

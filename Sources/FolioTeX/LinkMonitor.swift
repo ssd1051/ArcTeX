@@ -204,8 +204,7 @@ final class LinkMonitor: ObservableObject {
             throw UserIssue(L("The original file no longer references this figure. Click Edit in the file that now uses it to resume syncing.",
                               "原文稿已不再引用这张图，请在引用它的源文件中点「编辑」恢复同步。"))
         }
-        let moved = try store.makeLink(path: link.path, source: studio.file, slide: link.slide,
-                                       data: store.currentData(link), crop: link.crop)
+        let moved = try store.switchingSource(link, to: studio.file)
         guard store.isReferenced(moved) else { throw UserIssue(L("The figure reference changed. Select the figure again.",
                                                                  "图片引用已变化，请重新选择。")) }
         return moved
@@ -255,7 +254,7 @@ final class LinkMonitor: ObservableObject {
         let original = try store.currentData(link)
         let updated = try store.update(link, data: bytes)
         let next = FigureLink(path: link.path, source: reference.source, slide: slide,
-                              paused: paused, checksum: updated.checksum, crop: crop)
+                              paused: paused, checksum: updated.checksum, crop: crop, importedAs: link.importedAs)
         do {
             try persist(links.map { $0.id == link.id ? next : $0 })
         } catch {
@@ -271,6 +270,7 @@ final class LinkMonitor: ObservableObject {
         reportedIssues[link.path] = nil
         lastSync = Date()
         studio.previewStale = true
+        studio.refreshAssetPreview()
         if studio.autoCompile { studio.compile() }
     }
 
@@ -312,6 +312,14 @@ final class LinkMonitor: ObservableObject {
     func adjustProjectLinks(_ item: ProjectItem, root: URL, destination: URL?) throws -> [FigureLink] {
         guard !links.isEmpty, let old = SidebarPath.relative(item.url, to: root) else { return [] }
         let new = destination.flatMap { SidebarPath.relative($0, to:root) }
+        if !item.folder, let destination, let new, let link = links.first(where: { $0.path == old }),
+           destination.deletingLastPathComponent().standardizedFileURL.path == item.url.deletingLastPathComponent().standardizedFileURL.path {
+            guard studio?.root.standardizedFileURL.path == root.standardizedFileURL.path else {
+                throw UserIssue(L("The project changed. ArcTeX left the previous PowerPoint links untouched.", "项目已经切换，不能改动之前的 PPT 链接。"))
+            }
+            try renameLinkedOutput(link, to:new)
+            return []
+        }
         func matches(_ path: String) -> Bool { path == old || item.folder && path.hasPrefix(old + "/") }
         let next = links.compactMap { link -> FigureLink? in
             if matches(link.path) { return nil }
@@ -320,11 +328,25 @@ final class LinkMonitor: ObservableObject {
             let source = new + link.source.dropFirst(old.count)
             guard ["tex","ltx"].contains((source as NSString).pathExtension.lowercased()) else { return nil }
             return FigureLink(path:link.path,source:source,slide:link.slide,paused:link.paused,
-                              checksum:link.checksum,crop:link.crop)
+                              checksum:link.checksum,crop:link.crop,importedAs:link.importedAs)
         }
         let detached = links.filter { !Set(next.map(\.path)).contains($0.path) }
         if next != links { try persist(next) }
         return detached
+    }
+
+    private func renameLinkedOutput(_ link: FigureLink, to path: String) throws {
+        guard let store else { throw UserIssue(L("Could not find the PowerPoint links for this project.", "找不到当前项目的 PPT 链接。")) }
+        let recorded = links.map { temporaryPauses.contains($0.path) ? $0.pausing(false) : $0 }
+        guard try store.load() == recorded else { throw UserIssue(L("The PowerPoint links have changed. Reopen the project and try again.", "PPT 链接已被其他操作更改，请重开项目后再试。")) }
+        let moved = try store.renamed(link, to:path)
+        let temporary = Set(temporaryPauses.map { $0 == link.path ? path : $0 })
+        let previousIssue = reportedIssues[link.path]
+        let refresh = manualRefresh || queuedRefresh
+        try persist(links.map { $0.path == link.path ? moved : $0 }, pauses:temporary)
+        if !moved.paused, let previousIssue { reportedIssues[path] = previousIssue }
+        quiet[moved.slide.deckPath] = nil
+        if refresh { refreshNow() }
     }
 
     func restoreProjectLinks(_ detached: [FigureLink]) throws {
@@ -355,9 +377,9 @@ final class LinkMonitor: ObservableObject {
         catch { failure = error.localizedDescription }
     }
 
-    private func persist(_ next: [FigureLink]) throws {
+    private func persist(_ next: [FigureLink], pauses: Set<String>? = nil) throws {
         guard let store else { throw UserIssue(L("Couldn’t find the current project.", "找不到当前项目。")) }
-        try saveRecords(next, store: store)
+        try saveRecords(next, store: store, pauses: pauses)
         cancel()
         links = next
         awaitingExport.formIntersection(next.filter { !$0.paused }.map { $0.slide.deckPath })
@@ -367,8 +389,8 @@ final class LinkMonitor: ObservableObject {
         schedule()
     }
 
-    private func saveRecords(_ next: [FigureLink], store: LinkStore) throws {
-        let stillTemporary = temporaryPauses.intersection(next.filter(\.paused).map(\.path))
+    private func saveRecords(_ next: [FigureLink], store: LinkStore, pauses: Set<String>? = nil) throws {
+        let stillTemporary = (pauses ?? temporaryPauses).intersection(next.filter(\.paused).map(\.path))
         try store.save(next.map { stillTemporary.contains($0.path) ? $0.pausing(false) : $0 })
         temporaryPauses = stillTemporary
     }
@@ -689,6 +711,7 @@ final class LinkMonitor: ObservableObject {
         do { try saveRecords(next, store: store); failure = nil }
         catch { failure = error.localizedDescription }
         studio.previewStale = true
+        studio.refreshAssetPreview()
         if studio.autoCompile { studio.compile() }
     }
 }

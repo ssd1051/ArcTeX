@@ -47,8 +47,14 @@ extension Studio {
             throw UserIssue(L("This file has linked PowerPoint figures. Keep its .tex or .ltx extension.", "这份文稿有关联的 PowerPoint 图片，请保留 .tex 或 .ltx 后缀。"))
         }
         let files = try beginFileAction()
+        let plan: PDFRenamePlan?
+        if !item.folder, item.url.pathExtension.lowercased() == "pdf", item.url.lastPathComponent != name {
+            let new = item.url.deletingLastPathComponent().appendingPathComponent(name,isDirectory:false)
+            let linked = monitor.links.contains { $0.path == SidebarPath.relative(item.url,to:root) }
+            plan = try PDFRenamePlan(main:main,from:item.url,to:new,active:file,baseline:baseline,linked:linked)
+        } else { plan = nil }
         let next = try files.rename(item, to:name)
-        try finishMove(item, to:next) {
+        try finishMove(item, to:next, references:plan) {
             _ = try files.rename(ProjectItem(url:next,folder:item.folder,depth:item.depth),to:item.url.lastPathComponent)
         }
     }
@@ -62,10 +68,31 @@ extension Studio {
         }
     }
 
-    private func finishMove(_ item: ProjectItem, to next: URL, undo: () throws -> Void) throws {
+    private func finishMove(_ item: ProjectItem, to next: URL, references:PDFRenamePlan? = nil, undo: () throws -> Void) throws {
         guard item.url.path != next.path else { return }
-        do { _ = try monitor.adjustProjectLinks(item, root:root, destination:next) }
-        catch { try undo(); throw error }
+        let commitLinks = { _ = try self.monitor.adjustProjectLinks(item,root:self.root,destination:next) }
+        do {
+            if let references { try references.apply(then:commitLinks) }
+            else { try commitLinks() }
+        } catch {
+            let reason = error.localizedDescription
+            do { try undo() }
+            catch {
+                let location = SidebarPath.relative(next, to: root) ?? next.lastPathComponent
+                throw UserIssue(reason + L("\nCould not restore the original name. The file is at \(location).",
+                                           "\n原文件名恢复失败，文件位于 \(location)。"))
+            }
+            throw error
+        }
+        if let change = references?.changes.first(where: { $0.file == file }) {
+            let mapped = change.mapped(selection)
+            resetAI()
+            text = change.after
+            baseline = change.after
+            selection = mapped
+            headings = Workspace.outline(text)
+        }
+        followAssetMove(item,to:next)
         let active = includes(file, in:item)
         let renamedMain = main == item.url
         let relative = file.pathComponents.dropFirst(item.url.pathComponents.count)
@@ -81,6 +108,12 @@ extension Studio {
         if previewFile.map({ includes($0,in:item) }) == true { previewFile = nil }
         try revealFile(active ? file : next)
         projectDidChange()
+        if let count = references?.count {
+            let updated = L(count == 1 ? "Renamed PDF and updated one LaTeX reference." : "Renamed PDF and updated \(count) LaTeX references.",
+                            "已改名，已同步 \(count) 处 LaTeX 引用")
+            inform(count == 0 ? L("Renamed PDF. No direct references found.", "PDF 已改名，未找到可直接更新的引用") : updated)
+            return
+        }
         inform(renamedMain ? L("Main file renamed. The old PDF is still in place. Review the file list before syncing.", "已更新主文稿。旧 PDF 保留在原处，同步前请核对文件列表。") : L("Path updated. Check your LaTeX references.", "已更新路径，请核对 LaTeX 引用"))
     }
 
@@ -93,6 +126,7 @@ extension Studio {
         let detached: [FigureLink]
         do { detached = try monitor.adjustProjectLinks(item, root:root, destination:nil) }
         catch { try Portable.restoreTrashed(url, to: item.url); throw error }
+        if let current = assetPreview, includes(current.url, in: item) { closeAssetPreview() }
         lastRemoval = ProjectTrashRecord(original:item,location:url,detached:detached)
         if let fallback { load(main,fallback) }
         let output = previewFile.map { includes($0,in:item) } == true

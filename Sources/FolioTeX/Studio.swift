@@ -60,6 +60,9 @@ final class Studio: ObservableObject {
     var diagnosisID = UUID()
     var diagnosisJob: Task<Void,Never>?
     var repairJob: Task<Void,Never>?
+    @Published var assetPreview: AssetPreview?
+    let assetBridge = PreviewBridge()
+    var assetJob: Task<Void,Never>?
     @Published var pdf: PDFDocument?
     @Published var showCloud = false
     let cloud = CloudSession()
@@ -273,6 +276,7 @@ final class Studio: ObservableObject {
     }
 
     func refresh() {
+        refreshAssetPreview()
         do {
             let expanded = Set(items.filter { $0.folder && !collapsed.contains($0.url) }.map(\.url))
             items = try Workspace.tree(root, expanded: expanded)
@@ -404,6 +408,7 @@ final class Studio: ObservableObject {
                     self.previewFile = file
                     self.previewWriteError = nil
                     if newFile { self.refresh() }
+                    else if self.assetPreview?.url == file { self.refreshAssetPreview() }
                 case .failure(let error):
                     self.previewWriteError = error.localizedDescription
                 }
@@ -448,6 +453,7 @@ final class Studio: ObservableObject {
     }
 
     func stop() {
+        closeAssetPreview()
         resetDiagnostics()
         connections.cancel()
         monitor.stop()

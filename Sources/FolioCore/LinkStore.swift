@@ -11,18 +11,23 @@ struct FigureLink: Codable, Hashable, Identifiable, Sendable {
     let checksum: String
     // An omitted crop means a legacy, uncropped figure.
     let crop: SlideCrop?
+    // Set only by a verified sidebar rename. Legacy records have no such key.
+    let importedAs: String?
+    var originalKey: String { importedAs ?? path }
 
-    init(path: String, source: String, slide: SlideLink, paused: Bool, checksum: String, crop: SlideCrop? = nil) {
+    init(path: String, source: String, slide: SlideLink, paused: Bool, checksum: String,
+         crop: SlideCrop? = nil, importedAs: String? = nil) {
         self.path = path
         self.source = source
         self.slide = slide
         self.paused = paused
         self.checksum = checksum
         self.crop = crop
+        self.importedAs = importedAs
     }
 
     func pausing(_ value: Bool) -> FigureLink {
-        FigureLink(path: path, source: source, slide: slide, paused: value, checksum: checksum, crop: crop)
+        FigureLink(path: path, source: source, slide: slide, paused: value, checksum: checksum, crop: crop, importedAs: importedAs)
     }
 }
 
@@ -64,16 +69,52 @@ struct LinkStore: Sendable {
     }
 
     func makeLink(path: String, source: URL, slide: SlideLink, data: Data, crop: SlideCrop? = nil) throws -> FigureLink {
+        let relative = try sourcePath(source)
+        let link = FigureLink(path: path, source: relative, slide: slide, paused: false, checksum: Self.hash(data), crop: crop)
+        _ = try currentData(link)
+        return link
+    }
+
+    func switchingSource(_ link: FigureLink, to source: URL) throws -> FigureLink {
+        let relative = try sourcePath(source)
+        _ = try currentData(link)
+        return FigureLink(path: link.path, source: relative, slide: link.slide, paused: link.paused,
+                          checksum: link.checksum, crop: link.crop, importedAs: link.importedAs)
+    }
+
+    private func sourcePath(_ source: URL) throws -> String {
         let file = source.standardizedFileURL.pathComponents
         let base = root.pathComponents
-        guard source.isFileURL, file.starts(with: base), file.count > base.count else {
+        guard source.isFileURL, [nil, "", "localhost"].contains(source.host),
+              file.starts(with: base), file.count > base.count else {
             throw UserIssue(L("The figure source file must belong to this project.", "插图源文件必须属于当前项目。"))
         }
         let relative = file.dropFirst(base.count).joined(separator: "/")
-        let link = FigureLink(path: path, source: relative, slide: slide, paused: false, checksum: Self.hash(data), crop: crop)
         _ = try sourceFile(relative)
-        _ = try currentData(link)
-        return link
+        return relative
+    }
+
+    /// The caller has already renamed the output. Never adopt a second copy
+    /// just because its checksum or a hand-edited TeX reference matches.
+    func renamed(_ link: FigureLink, to path: String) throws -> FigureLink {
+        try validate([link])
+        let origin = path == link.originalKey ? nil : link.originalKey
+        let moved = FigureLink(path: path, source: link.source, slide: link.slide, paused: link.paused,
+                               checksum: link.checksum, crop: link.crop, importedAs: origin)
+        return try withFigure(moved) { folder, name in
+            let previous = (link.path as NSString).lastPathComponent
+            var before = stat()
+            if fstatat(folder, previous, &before, AT_SYMLINK_NOFOLLOW) == 0 {
+                // On case-insensitive volumes both spellings may still reach the same inode.
+                var after = stat()
+                guard fstatat(folder, name, &after, AT_SYMLINK_NOFOLLOW) == 0,
+                      before.st_dev == after.st_dev, before.st_ino == after.st_ino else {
+                    throw UserIssue(L("The original file still exists. Its PowerPoint link was preserved.", "原文件仍在，已保留原有 PPT 链接。"))
+                }
+            } else if errno != ENOENT { throw UserIssue(L("Could not verify the original file. Check the folder permissions.", "无法核对改名前的文件，请检查目录权限。")) }
+            _ = try readChecked(folder: folder, name: name, expected: link.checksum)
+            return moved
+        }
     }
 
     func isReferenced(_ link: FigureLink) -> Bool {
@@ -107,7 +148,7 @@ struct LinkStore: Sendable {
                 ))
             }
             return FigureLink(path: link.path, source: link.source, slide: link.slide,
-                              paused: link.paused, checksum: Self.hash(data), crop: link.crop)
+                              paused: link.paused, checksum: Self.hash(data), crop: link.crop, importedAs: link.importedAs)
         }
     }
 
@@ -178,13 +219,16 @@ struct LinkStore: Sendable {
     }
 
     private func validate(_ links: [FigureLink]) throws {
-        guard Set(links.map(\.path)).count == links.count else {
-            throw UserIssue(L("Each figure can link to only one slide.", "一张插图只能链接一个幻灯片。"))
-        }
+        guard Set(links.map(\.path)).count == links.count, Set(links.map(\.originalKey)).count == links.count
+        else { throw UserIssue(L("Each figure can link to only one slide.", "一张插图只能链接一个幻灯片。")) }
         for link in links {
-            // Workspace.writeFigure uses the first ten characters of a hyphenated UUID.
-            guard link.path.range(of: #"\Afigures/slide-[0-9a-f]{8}-[0-9a-f]\.pdf\z"#,
-                                  options: .regularExpression) != nil,
+            // Only files originally generated by Workspace.writeFigure can be
+            // managed. Renaming never extends write access beyond figures/.
+            let file = (link.path as NSString).lastPathComponent
+            guard link.originalKey.range(of: #"\Afigures/slide-[0-9a-f]{8}-[0-9a-f]\.pdf\z"#,
+                                         options: .regularExpression) != nil,
+                  link.path == "figures/" + file, file.utf8.count <= 255,
+                  (file as NSString).pathExtension.lowercased() == "pdf", FigureEdit.isNativePath(file),
                   validSource(link.source), link.slide.slideID > 0, link.slide.initialPage > 0,
                   !link.slide.deckPath.isEmpty, !link.slide.deckPath.utf8.contains(0),
                   link.checksum.range(of: #"\A[0-9a-f]{64}\z"#, options: .regularExpression) != nil else {

@@ -146,6 +146,7 @@ struct SourceEditor: NSViewRepresentable {
             guard !view.hasMarkedText() else { return }
             let reload = switched || !view.string.utf8.elementsEqual(next.text.utf8)
             let resize = initial || view.font?.pointSize != next.fontSize
+            let anchor = resize && !reload ? SourceZoomAnchor(view) : nil
             if reload {
                 view.breakUndoCoalescing()
                 view.string = next.text
@@ -166,6 +167,7 @@ struct SourceEditor: NSViewRepresentable {
                 view.scrollRangeToVisible(range)
                 view.refreshCursor()
             }
+            anchor?.restore(view)
         }
 
         func undoManager(for view: NSTextView) -> UndoManager? { history }

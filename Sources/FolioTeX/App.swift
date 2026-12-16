@@ -23,7 +23,7 @@ enum ArcTeXApplication {
 #endif
 
 @MainActor
-final class FolioDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
+final class FolioDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate, NSMenuItemValidation {
     private let studio: Studio
     private let languagePreferences: AppPreferences
     private var window: NSWindow?
@@ -74,8 +74,9 @@ final class FolioDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         configureMenu()
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let frame = NSRect(x: 0, y: 0, width: min(1510, screen.width * 0.94), height: min(990, screen.height * 0.93))
-        let window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+        let window = ZoomWorkspaceWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
+        window.studio = studio
         window.title = "ArcTeX"
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
@@ -192,6 +193,11 @@ final class FolioDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         let view = submenu(L("View", "显示"), bar)
         item(view, L("Toggle Sidebar", "切换文件栏"), "1", "toggleFiles:", mine: true)
         item(view, L("Toggle Preview", "切换预览栏"), "2", "togglePDF:", mine: true)
+        view.addItem(.separator())
+        item(view, L("Zoom In", "放大当前区域"), "+", "zoomLarger:", mine: true)
+        item(view, L("Zoom Out", "缩小当前区域"), "-", "zoomSmaller:", mine: true)
+        item(view, L("Reset Zoom", "恢复默认字号或适宽"), "0", "zoomReset:", mine: true)
+        view.addItem(.separator())
         item(view, L("Minimize", "最小化"), "m", "performMiniaturize:")
         item(view, L("Zoom", "缩放窗口"), "", "performZoom:")
         NSApp.mainMenu = bar
@@ -208,6 +214,23 @@ final class FolioDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         }
         menuNeedsUpdate(modes)
     }
+
+    private var zoomWindow: ZoomWorkspaceWindow? {
+        guard let window, NSApp.keyWindow === window else { return nil }
+        return window as? ZoomWorkspaceWindow
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if let action = menuItem.action,
+           [#selector(zoomLarger(_:)), #selector(zoomSmaller(_:)), #selector(zoomReset(_:))].contains(action) {
+            return zoomWindow?.keyboardArea != nil
+        }
+        return true
+    }
+
+    @objc private func zoomLarger(_ sender: Any) { zoomWindow?.zoom(.larger) }
+    @objc private func zoomSmaller(_ sender: Any) { zoomWindow?.zoom(.smaller) }
+    @objc private func zoomReset(_ sender: Any) { zoomWindow?.zoom(.reset) }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         let value = studio.monitor.updatePolicy.rawValue

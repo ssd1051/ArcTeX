@@ -61,7 +61,13 @@ extension Studio {
     func show(_ item: ProjectItem) {
         if item.folder { toggleFolder(item.url); return }
         if Workspace.editable.contains(item.url.pathExtension.lowercased()) {
-            attempt { try select(item.url) }
+            attempt {
+                try select(item.url)
+                closeAssetPreview()
+                preferZoom(.source)
+            }
+        } else if Workspace.assets.contains(item.url.pathExtension.lowercased()) {
+            previewAsset(item.url)
         } else { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
     }
 

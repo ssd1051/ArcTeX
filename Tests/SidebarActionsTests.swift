@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 func runSidebarActionsTests() throws {
     let root = Portable.temp.appendingPathComponent("ArcTeX UI/论文", isDirectory: true)
+    try checkSidebarClipboard(root: root)
     let file = ProjectItem(url: root.appendingPathComponent("章/实验.1.tex"), folder: false, depth: 1)
     let folder = ProjectItem(url: root.appendingPathComponent("章", isDirectory: true), folder: true, depth: 0)
     let image = ProjectItem(url: root.appendingPathComponent("figures/图.pdf"), folder: false, depth: 1)
@@ -37,7 +38,7 @@ func runSidebarActionsTests() throws {
         try check(SidebarName.file.completed(invalid) == nil, "无效输入不得提交")
     }
     let panel = SidebarNamePanel(kind: .rename(image), location: "figures", links: 1)
-    try check(panel.alert.informativeText.contains("PowerPoint") && panel.field.stringValue == "图.pdf", "提示将断开关联")
+    try check(panel.alert.informativeText.contains("PowerPoint") && panel.alert.informativeText.contains("crop") && panel.field.stringValue == "图.pdf", "PDF rename preserves slide links and cropping")
     try check(!panel.alert.buttons[0].isEnabled, "名称未改时禁用确认")
     panel.field.stringValue = "另一张图"
     panel.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
@@ -45,4 +46,25 @@ func runSidebarActionsTests() throws {
     let trash = SidebarPath.trashAlert(for: figures, links: 2)
     try check(trash.buttons.first?.title == "Cancel" && trash.buttons.count == 2, "删除需明确确认")
     try check(trash.informativeText.contains("PowerPoint") && trash.informativeText.contains("all its contents"), "整目录和链接风险可见")
+}
+
+@MainActor
+private func checkSidebarClipboard(root:URL) throws {
+    let studio = Studio(remember:false)
+    let clipboard = NSPasteboard.withUniqueName()
+    defer { clipboard.releaseGlobally(); studio.stop() }
+    studio.main = root.appendingPathComponent("main.tex")
+    for (name, folder) in [("main.tex",false),("图 片",true),("图 片/实验 01 #2.pdf",false)] {
+        let item = ProjectItem(url:root.appendingPathComponent(name,isDirectory:folder),folder:folder,depth:0)
+        studio.copyItemPath(item,to:clipboard)
+        try check(clipboard.string(forType:.string) == name,"保留原有复制相对路径功能")
+        studio.copyItemPath(item,format:.absolute,to:clipboard)
+        try check(studio.notice == "Copied absolute path", "Keep local paths out of confirmation banners")
+        try check(clipboard.string(forType:.string) == root.path + "/" + name,
+                  "复制完整的文件系统路径，保留中文、空格和特殊字符")
+    }
+    let previous = clipboard.changeCount
+    let outside = ProjectItem(url:root.deletingLastPathComponent().appendingPathComponent("其他.tex"),folder:false,depth:0)
+    studio.copyItemPath(outside,format:.absolute,to:clipboard)
+    try check(clipboard.changeCount == previous,"已切换项目时不覆盖剪贴板")
 }

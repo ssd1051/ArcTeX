@@ -1,7 +1,9 @@
 import AppKit
 
-/// Paths shown in menus and copied to the clipboard always use the main document's directory.
+/// Relative paths use the directory containing the main document.
 enum SidebarPath {
+    enum Format { case relative, absolute }
+
     static func relative(_ url: URL, to root: URL) -> String? {
         let base = root.standardizedFileURL.pathComponents
         let path = url.standardizedFileURL.pathComponents
@@ -105,7 +107,13 @@ final class SidebarNamePanel: NSObject, NSTextFieldDelegate {
         switch kind {
         case .file: hint = L("Enter a file name. ArcTeX adds .tex unless you specify an extension such as .bib, .sty or .cls.", "输入文件名，默认使用 .tex。也可填写 .bib、.sty、.cls 等后缀。")
         case .folder: hint = L("Enter a folder name.", "请输入文件夹名称。")
-        case .rename: hint = L("Check your LaTeX references after renaming.", "改名后请核对 LaTeX 中的引用。") + SidebarPath.warning(links)
+        case .rename(let item):
+            if !item.folder && item.url.pathExtension.lowercased() == "pdf" {
+                hint = L("ArcTeX updates direct LaTeX references and keeps PowerPoint links and crop settings.",
+                         "自动更新 LaTeX 中的直接引用，保留 PPT 链接和裁切范围。")
+            } else {
+                hint = L("Check your LaTeX references after renaming.", "改名后请核对 LaTeX 中的引用。") + SidebarPath.warning(links)
+            }
         }
         alert.informativeText = L("In \(location)\n\(hint)", "位置  \(location)\n\(hint)")
         field.frame.size = NSSize(width: 310, height: 25)
@@ -222,11 +230,12 @@ extension Studio {
         }
     }
 
-    func copyItemPath(_ item: ProjectItem) {
-        guard let path = SidebarPath.relative(item.url, to: root) else { return }
-        let board = NSPasteboard.general
+    func copyItemPath(_ item: ProjectItem, format: SidebarPath.Format = .relative, to board: NSPasteboard = .general) {
+        guard let relative = SidebarPath.relative(item.url, to: root) else { return }
+        let path = format == .absolute ? item.url.standardizedFileURL.path : relative
         board.clearContents()
-        if board.setString(path, forType: .string) { inform(L("Copied \(path)", "已复制 \(path)")) }
-        else { problem = L("Couldn’t copy the path. Try again.", "无法写入剪贴板，请重试。") }
+        if board.setString(path, forType: .string) {
+            inform(format == .absolute ? L("Copied absolute path", "已复制绝对路径") : L("Copied \(path)", "已复制 \(path)"))
+        } else { problem = L("Couldn’t copy the path. Try again.", "无法写入剪贴板，请重试。") }
     }
 }
